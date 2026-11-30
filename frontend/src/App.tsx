@@ -1,5 +1,6 @@
 import {Navigate, Route, Routes} from 'react-router'
 import {useAuth} from '@/auth/AuthContext'
+import {AiImportNotifications} from '@/components/AiImportNotifications'
 import {AppHeader} from '@/components/AppHeader'
 import {AiImportPage} from '@/pages/AiImportPage'
 import {JoinPage} from '@/pages/JoinPage'
@@ -22,6 +23,7 @@ function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader username={state.username} onSignOut={() => void logout()} />
+      <AiImportNotifications />
       <Routes>
         <Route path="/" element={<ProjectsPage currentUserId={state.userId} />} />
         <Route path="/personal" element={<PersonalExpensesPage />} />

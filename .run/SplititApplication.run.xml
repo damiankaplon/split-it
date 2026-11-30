@@ -2,7 +2,7 @@
   <configuration default="false" name="SplititApplication" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot" nameIsGenerated="true">
     <option name="ACTIVE_PROFILES" value="local" />
     <option name="FRAME_DEACTIVATION_UPDATE_POLICY" value="UnknownPolicyInFreeMode" />
-    <module name="pl.damiankaplon.splitit.main" />
+    <module name="splitit.main" />
     <option name="SHORTEN_COMMAND_LINE" value="ARGS_FILE" />
     <option name="SPRING_BOOT_MAIN_CLASS" value="pl.damiankaplon.splitit.SplititApplication" />
     <option name="WORKING_DIRECTORY" value="file://$PROJECT_DIR$/backend" />

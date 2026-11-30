@@ -1,18 +1,24 @@
-import {useEffect, useState} from 'react'
-import {AlertCircle, ArrowLeft, Loader2, Pencil, Sparkles, Trash2, TriangleAlert} from 'lucide-react'
+import {type ReactNode, useEffect, useState} from 'react'
+import {AlertCircle, ArrowLeft, FileText, Loader2, Pencil, Sparkles, Trash2, TriangleAlert} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Link, Navigate, useLocation, useNavigate, useParams} from 'react-router'
 import {ApiError} from '@/api/client'
 import {createExpense, listTags} from '@/api/expenses'
 import {createPersonalExpense, listPersonalTags} from '@/api/personal'
 import {type Currency, getProject} from '@/api/projects'
-import {type RecognizedExpense, recognizeExpenses} from '@/api/recognition'
+import type {RecognizedExpense} from '@/api/recognition'
 import {DraftExpenseDialog} from '@/components/DraftExpenseDialog'
 import {TagBadge} from '@/components/TagBadge'
-import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert'
+import {Alert, AlertTitle} from '@/components/ui/alert'
 import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
-import {type AiImportState, type DraftExpense, isComplete} from '@/lib/aiImport'
+import {
+  type AiImportState,
+  type DraftExpense,
+  isComplete,
+  recognitionErrorKey,
+  type RecognizedFile,
+} from '@/lib/aiImport'
 import {inputValueToInstant} from '@/lib/instants'
 import {currencyOf, formatAmount, toMinorUnits} from '@/lib/money'
 
@@ -23,33 +29,26 @@ interface Destination {
   currency: Currency
 }
 
-type Recognition =
+type Review =
   | {status: 'loading'}
-  | {status: 'error'; error: unknown}
+  | {status: 'error'}
   | {
       status: 'loaded'
       drafts: DraftExpense[]
     }
 
-// StrictMode runs effects twice in development; the upload (and its cost) must happen once per file.
-const recognitions = new WeakMap<File, Promise<RecognizedExpense[]>>()
-const recognizeOnce = (file: File) => {
-  let promise = recognitions.get(file)
-  if (!promise) {
-    promise = recognizeExpenses(file)
-    recognitions.set(file, promise)
-    // A failed call may be retried by navigating here again
-    promise.catch(() => recognitions.delete(file))
-  }
-  return promise
-}
-
-const toDraft = (recognized: RecognizedExpense, index: number, destination: Destination): DraftExpense => {
+const toDraft = (
+  recognized: RecognizedExpense,
+  file: number,
+  index: number,
+  destination: Destination,
+): DraftExpense => {
   // The file's currency when it was recognized, the destination's otherwise
   const currency: Currency = recognized.currency ?? destination.currency
   const amount = recognized.amount === null ? undefined : toMinorUnits(Number(recognized.amount), currency)
   return {
-    key: `${index}`,
+    key: `${file}-${index}`,
+    file,
     title: recognized.title ?? '',
     amount: amount !== undefined && amount > 0 ? amount : undefined,
     currency,
@@ -60,20 +59,22 @@ const toDraft = (recognized: RecognizedExpense, index: number, destination: Dest
 
 export function AiImportPage() {
   const {projectId} = useParams()
-  const {state} = useLocation() as {state: Partial<AiImportState> | null}
-  const file = state?.file
+  const {state, key} = useLocation() as {state: Partial<AiImportState> | null; key: string}
 
-  // The file lives only in the navigation state; after a reload there is nothing to upload.
-  if (!file) return <Navigate to={projectId === undefined ? '/personal' : `/projects/${projectId}`} replace />
-  return <AiImport projectId={projectId} currency={state?.currency} file={file} />
+  // The results live only in the navigation state, handed over by the import's notification
+  if (!state?.files) {
+    return <Navigate to={projectId === undefined ? '/personal' : `/projects/${projectId}`} replace />
+  }
+  // Keyed by the navigation, so opening another import's results starts its review afresh
+  return <AiImport key={key} projectId={projectId} currency={state.currency} files={state.files} />
 }
 
-function AiImport({projectId, currency, file}: {projectId?: string; currency?: string; file: File}) {
+function AiImport({projectId, currency, files}: {projectId?: string; currency?: string; files: RecognizedFile[]}) {
   const {t, i18n} = useTranslation()
   const navigate = useNavigate()
   const [project, setProject] = useState<Destination | null | undefined>(undefined)
   const [tags, setTags] = useState<string[]>([])
-  const [recognition, setRecognition] = useState<Recognition>({status: 'loading'})
+  const [review, setReview] = useState<Review>({status: 'loading'})
   const [confirming, setConfirming] = useState(false)
   const [failedCount, setFailedCount] = useState(0)
 
@@ -87,14 +88,18 @@ function AiImport({projectId, currency, file}: {projectId?: string; currency?: s
             if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return null
             throw e
           })
-    Promise.all([projectOrNull, recognizeOnce(file)]).then(
-      ([found, recognized]) => {
+    projectOrNull.then(
+      (found) => {
         if (cancelled) return
         setProject(found)
-        if (found) setRecognition({status: 'loaded', drafts: recognized.map((r, i) => toDraft(r, i, found))})
+        if (!found) return
+        const drafts = files.flatMap((file, index) =>
+          file.status === 'recognized' ? file.expenses.map((r, i) => toDraft(r, index, i, found)) : [],
+        )
+        setReview({status: 'loaded', drafts})
       },
-      (error: unknown) => {
-        if (!cancelled) setRecognition({status: 'error', error})
+      () => {
+        if (!cancelled) setReview({status: 'error'})
       },
     )
     const loadTags = projectId === undefined ? listPersonalTags() : listTags(projectId)
@@ -102,7 +107,7 @@ function AiImport({projectId, currency, file}: {projectId?: string; currency?: s
     return () => {
       cancelled = true
     }
-  }, [file, projectId, currency])
+  }, [files, projectId, currency])
 
   const backPath = projectId === undefined ? '/personal' : `/projects/${projectId}`
   const back = (
@@ -122,28 +127,20 @@ function AiImport({projectId, currency, file}: {projectId?: string; currency?: s
     </main>
   )
 
-  if (recognition.status === 'loading') {
+  // Only the destination is loaded here; the recognition has already finished
+  if (review.status === 'loading') {
     return shell(
-      <Card className="items-center gap-4 px-6 py-16 text-center" role="status">
+      <Card className="items-center px-6 py-16" role="status" aria-label={t('aiImport.title')}>
         <Loader2 className="size-8 animate-spin text-muted-foreground" />
-        <span className="text-lg font-medium">{t('aiImport.waiting')}</span>
       </Card>,
     )
   }
 
-  if (recognition.status === 'error') {
-    const status = recognition.error instanceof ApiError ? recognition.error.status : null
-    const message =
-      status === 415
-        ? t('aiImport.errorUnsupported')
-        : status === 413
-          ? t('aiImport.errorTooLarge')
-          : t('aiImport.errorGeneric')
+  if (review.status === 'error') {
     return shell(
       <Alert variant="destructive" className="max-w-xl">
         <AlertCircle />
-        <AlertTitle>{t('aiImport.error')}</AlertTitle>
-        <AlertDescription>{message}</AlertDescription>
+        <AlertTitle>{t('project.loadError')}</AlertTitle>
       </Alert>,
     )
   }
@@ -152,10 +149,14 @@ function AiImport({projectId, currency, file}: {projectId?: string; currency?: s
     return <Navigate to="/" replace />
   }
 
-  const {drafts} = recognition
+  const {drafts} = review
   const setDrafts = (update: (drafts: DraftExpense[]) => DraftExpense[]) =>
-    setRecognition((r) => (r.status === 'loaded' ? {...r, drafts: update(r.drafts)} : r))
+    setReview((r) => (r.status === 'loaded' ? {...r, drafts: update(r.drafts)} : r))
   const allComplete = drafts.length > 0 && drafts.every(isComplete)
+  const groups = files
+    .map((file, index) => ({file, index, drafts: drafts.filter((draft) => draft.file === index)}))
+    // A file whose expenses were all removed or added has nothing left to review
+    .filter(({file, drafts}) => drafts.length > 0 || file.status === 'failed' || file.expenses.length === 0)
 
   const onConfirm = async () => {
     setConfirming(true)
@@ -201,8 +202,8 @@ function AiImport({projectId, currency, file}: {projectId?: string; currency?: s
         </h1>
         <p className="text-muted-foreground">
           {project.name === undefined
-            ? t('aiImport.subtitlePersonal', {file: file.name})
-            : t('aiImport.subtitle', {file: file.name, project: project.name})}
+            ? t('aiImport.subtitlePersonal')
+            : t('aiImport.subtitle', {project: project.name})}
         </p>
       </div>
 
@@ -213,15 +214,15 @@ function AiImport({projectId, currency, file}: {projectId?: string; currency?: s
         </Alert>
       )}
 
-      {drafts.length === 0 ? (
+      {groups.length === 0 ? (
         <Card className="items-center gap-2 px-6 py-12 text-center">
           <span className="font-medium">{t('aiImport.empty')}</span>
         </Card>
       ) : (
-        <>
-          <Card className="gap-0 py-0">
-            <ul className="divide-y">
-              {drafts.map((draft) => (
+        <div className="flex flex-col gap-4">
+          {groups.map(({file, index, drafts: fileDrafts}) => (
+            <FileGroup key={index} file={file} count={fileDrafts.length}>
+              {fileDrafts.map((draft) => (
                 <DraftRow
                   key={draft.key}
                   draft={draft}
@@ -233,22 +234,49 @@ function AiImport({projectId, currency, file}: {projectId?: string; currency?: s
                   onRemove={() => setDrafts((all) => all.filter((d) => d.key !== draft.key))}
                 />
               ))}
-            </ul>
-          </Card>
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {!allComplete && <span className="text-[13px] text-muted-foreground">{t('aiImport.incomplete')}</span>}
-            <Button
-              size="lg"
-              className="rounded-lg px-4"
-              disabled={!allComplete || confirming}
-              onClick={() => void onConfirm()}
-            >
-              {confirming ? t('aiImport.confirming') : t('aiImport.confirm', {count: drafts.length})}
-            </Button>
-          </div>
-        </>
+            </FileGroup>
+          ))}
+        </div>
+      )}
+
+      {drafts.length > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {!allComplete && <span className="text-[13px] text-muted-foreground">{t('aiImport.incomplete')}</span>}
+          <Button
+            size="lg"
+            className="rounded-lg px-4"
+            disabled={!allComplete || confirming}
+            onClick={() => void onConfirm()}
+          >
+            {confirming ? t('aiImport.confirming') : t('aiImport.confirm', {count: drafts.length})}
+          </Button>
+        </div>
       )}
     </>,
+  )
+}
+
+/** One uploaded file's expenses under its name; a file without any says why. */
+function FileGroup({file, count, children}: {file: RecognizedFile; count: number; children: ReactNode}) {
+  const {t} = useTranslation()
+  return (
+    <Card className="gap-0 overflow-hidden py-0">
+      <h2 className="flex items-center gap-2 border-b bg-surface-2 px-4 py-2.5 text-[13px]">
+        <FileText className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate font-medium">{file.name}</span>
+        {count > 0 && <span className="shrink-0 text-muted-foreground">· {t('project.expenseCount', {count})}</span>}
+      </h2>
+      {file.status === 'failed' ? (
+        <p className="flex items-center gap-2 px-4 py-3 text-destructive">
+          <AlertCircle className="size-4 shrink-0" />
+          {`${t('aiImport.fileError')} ${t(recognitionErrorKey(file.httpStatus))}`}
+        </p>
+      ) : count === 0 ? (
+        <p className="px-4 py-3 text-muted-foreground">{t('aiImport.fileEmpty')}</p>
+      ) : (
+        <ul className="divide-y">{children}</ul>
+      )}
+    </Card>
   )
 }
 

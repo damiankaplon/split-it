@@ -152,6 +152,20 @@
   --shadow-glow-volt: var(--glow-volt);
 }
 
+@theme {
+  /* A progress bar's segment sweeping across when there's no progress to tell */
+  --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
+
+  @keyframes indeterminate {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
