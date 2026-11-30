@@ -14,5 +14,5 @@ export interface RecognizedExpense {
 export const recognizeExpenses = (file: File) => {
   const body = new FormData()
   body.append('file', file)
-  return apiFetch<RecognizedExpense[]>('/api/recognition', {method: 'POST', body})
+  return apiFetch<RecognizedExpense[]>('/recognition', {method: 'POST', body})
 }

@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: "{{backend_base_url}}/api/recognition"
+  url: "{{backend_base_url}}/recognition"
   body:
     type: multipart-form
     data:

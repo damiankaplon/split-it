@@ -51,7 +51,7 @@ private const val MAX_CSV_BYTES = 1024 * 1024
  * review; nothing is saved.
  */
 @RestController
-@RequestMapping("/api/recognition")
+@RequestMapping("/recognition")
 class RecognitionController(
     private val recognizer: Recognizer,
 ) {
