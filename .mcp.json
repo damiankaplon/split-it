@@ -21,8 +21,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "brave-mcp@latest",
-        "--autoConnect"
+        "brave-mcp@latest"
       ],
       "env": {}
     },
