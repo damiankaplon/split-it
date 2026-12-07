@@ -1,0 +1,15 @@
+# The IDE fills the .worktreeinclude file with a suggestion. Review each line and edit it.
+.worktreeinclude
+backend/.env
+backend/.env.local
+frontend/.env.local
+.env
+.env.local
+.env.*.local
+# --- IntelliJ project settings, added automatically ---
+# Local IDE project settings.
+.idea/*.xml
+.idea/runConfigurations/
+.idea/codeStyles/
+.idea/inspectionProfiles/
+.run/
