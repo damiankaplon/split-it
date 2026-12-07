@@ -14,9 +14,9 @@ type Outcome =
  */
 export type AiImportJob = {
   id: number
-  /** Without it the expenses go to the user's personal ones */
-  projectId?: string
-  /** Personal imports only: the currency assumed when a file's was not recognized */
+  /** Where the results get reviewed */
+  reviewPath: string
+  /** Assumed when a file's currency was not recognized */
   currency?: string
 } & ({status: 'pending'} | Outcome)
 
@@ -33,9 +33,9 @@ const setJobs = (next: readonly AiImportJob[]) => {
  * Uploads each file once, all at the same time, and keeps every file's outcome.
  * It lands on the job, which stays until it is opened or dismissed.
  */
-export function startAiImport({files, projectId, currency}: {files: File[]; projectId?: string; currency?: string}) {
+export function startAiImport({files, reviewPath, currency}: {files: File[]; reviewPath: string; currency?: string}) {
   const id = nextId++
-  setJobs([...jobs, {id, projectId, currency, status: 'pending'}])
+  setJobs([...jobs, {id, reviewPath, currency, status: 'pending'}])
   void Promise.allSettled(files.map(recognizeExpenses)).then((results) => {
     const recognized = results.map((result, index): RecognizedFile =>
       result.status === 'fulfilled'

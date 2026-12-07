@@ -28,6 +28,7 @@ import {type DateRange, dateRangeQuery, isDateRangeSet} from '@/lib/dateRange'
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs'
 import {formatInstant} from '@/lib/instants'
 import {formatAmount} from '@/lib/money'
+import {startAiImport} from '@/lib/aiImportJobs'
 
 const PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 300
@@ -200,7 +201,9 @@ export function PersonalExpensesPage() {
         </div>
         <div className="flex items-center gap-2">
           <AiImportDialog
-            defaultCurrency={lastCurrency ?? DEFAULT_CURRENCY}
+            onUpload={(files) =>
+              startAiImport({files, reviewPath: '/personal/ai-import', currency: lastCurrency ?? DEFAULT_CURRENCY})
+            }
             trigger={
               <Button variant="ai" className="rounded-lg">
                 <Sparkles />

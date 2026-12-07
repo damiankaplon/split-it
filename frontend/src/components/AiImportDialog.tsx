@@ -13,20 +13,10 @@ import {
 } from '@/components/ui/dialog'
 import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
-import {startAiImport, useAiImportRunning} from '@/lib/aiImportJobs'
+import {useAiImportRunning} from '@/lib/aiImportJobs'
 
-/** Picks files and starts their recognition in the background; the user stays where they are. */
-export function AiImportDialog({
-  projectId,
-  defaultCurrency,
-  trigger,
-}: {
-  /** Without it the expenses are imported as personal ones. */
-  projectId?: string
-  /** Personal imports: the currency assumed when the file's was not recognized. */
-  defaultCurrency?: string
-  trigger: ReactNode
-}) {
+/** Picks the files to recognize; what happens with them is up to the caller. */
+export function AiImportDialog({onUpload, trigger}: {onUpload: (files: File[]) => void; trigger: ReactNode}) {
   const {t} = useTranslation()
   const running = useAiImportRunning()
   const [open, setOpen] = useState(false)
@@ -40,7 +30,7 @@ export function AiImportDialog({
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (files.length === 0 || running) return
-    startAiImport({files, projectId, currency: defaultCurrency})
+    onUpload(files)
     setOpen(false)
   }
 

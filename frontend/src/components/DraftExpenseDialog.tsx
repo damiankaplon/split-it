@@ -1,6 +1,8 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
+import {TriangleAlert} from 'lucide-react'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
+import {Alert, AlertTitle} from '@/components/ui/alert'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -38,17 +40,22 @@ export function DraftExpenseDialog({draft, allowedCurrencies, tags, trigger, onS
 
   const currency = currencyOf(currencyCode)
   const amountInMinorUnits = amount === undefined ? 0 : toMinorUnits(amount, currency)
-  const canSubmit = title.trim() !== '' && amountInMinorUnits > 0 && date !== ''
+  // The amount may have been typed in a currency with a higher limit than the one picked afterwards
+  const canSubmit =
+    title.trim() !== '' &&
+    amount !== undefined &&
+    amountInMinorUnits > 0 &&
+    fitsInMinorUnits(amount, currency) &&
+    allowedCurrencies.includes(currencyCode) &&
+    date !== ''
 
   const onOpenChange = (next: boolean) => {
     setOpen(next)
     if (next) {
       setTitle(draft.title)
-      // An amount in a currency that isn't allowed is not carried over, it has to be entered anew
-      setAmount(
-        hasAllowedCurrency && draft.amount !== undefined ? draft.amount / 10 ** draft.currency.minorUnits : undefined,
-      )
-      setCurrencyCode(hasAllowedCurrency ? draft.currency.code : allowedCurrencies[0])
+      setAmount(draft.amount === undefined ? undefined : draft.amount / 10 ** draft.currency.minorUnits)
+      // Kept even when not allowed, so that changing it is the user's decision
+      setCurrencyCode(draft.currency.code)
       setDate(draft.date)
       setTag(draft.tag)
     }
@@ -70,6 +77,20 @@ export function DraftExpenseDialog({draft, allowedCurrencies, tags, trigger, onS
           </DialogHeader>
 
           <div className="flex flex-col gap-4">
+            {!hasAllowedCurrency && (
+              <Alert variant="destructive">
+                <TriangleAlert />
+                <AlertTitle className="line-clamp-none">
+                  {t('aiImport.importedInOtherCurrency', {
+                    amount:
+                      draft.amount === undefined
+                        ? draft.currency.code
+                        : formatAmount(draft.amount, draft.currency, i18n.language),
+                  })}
+                </AlertTitle>
+              </Alert>
+            )}
+
             <div className="flex flex-col gap-2">
               <Label htmlFor="draft-title">{t('expenseDialog.titleLabel')}</Label>
               <Input
@@ -100,31 +121,28 @@ export function DraftExpenseDialog({draft, allowedCurrencies, tags, trigger, onS
                   onValueChange={({floatValue}) => setAmount(floatValue)}
                   required
                 />
-                {!hasAllowedCurrency && draft.amount !== undefined && (
-                  <p className="text-[13px] text-muted-foreground">
-                    {t('aiImport.recognizedAmount', {
-                      amount: formatAmount(draft.amount, draft.currency, i18n.language),
-                    })}
-                  </p>
-                )}
               </div>
-              {allowedCurrencies.length > 1 && (
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="draft-currency">{t('personalExpenseDialog.currencyLabel')}</Label>
-                  <select
-                    id="draft-currency"
-                    className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30"
-                    value={currencyCode}
-                    onChange={(e) => setCurrencyCode(e.target.value)}
-                  >
-                    {allowedCurrencies.map((code) => (
-                      <option key={code} value={code}>
-                        {currencyNames.of(code)} ({code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="draft-currency">{t('personalExpenseDialog.currencyLabel')}</Label>
+                <select
+                  id="draft-currency"
+                  className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30"
+                  value={currencyCode}
+                  onChange={(e) => setCurrencyCode(e.target.value)}
+                >
+                  {/* Shows what was imported; it can't be picked */}
+                  {!hasAllowedCurrency && (
+                    <option value={draft.currency.code} disabled>
+                      {currencyNames.of(draft.currency.code)} ({draft.currency.code})
+                    </option>
+                  )}
+                  {allowedCurrencies.map((code) => (
+                    <option key={code} value={code}>
+                      {currencyNames.of(code)} ({code})
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="draft-date">{t('expenseDialog.dateLabel')}</Label>
                 <Input

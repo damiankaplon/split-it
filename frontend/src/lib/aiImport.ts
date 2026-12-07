@@ -15,13 +15,8 @@ export const recognitionErrorKey = (httpStatus: number | null) =>
 /** What the review page gets through the router: the files were recognized in the background beforehand. */
 export interface AiImportState {
   files: RecognizedFile[]
-  /** Personal imports only: the currency assumed when a file's was not recognized */
-  currency?: string
+  currency: string
 }
-
-/** A project's import page, or the personal one without a project. */
-export const aiImportPath = (projectId?: string) =>
-  projectId === undefined ? '/personal/ai-import' : `/projects/${projectId}/ai-import`
 
 /** A recognized expense awaiting confirmation; empty details have to be filled in before it can be added. */
 export interface DraftExpense {
@@ -31,7 +26,7 @@ export interface DraftExpense {
   title: string
   /** Minor units of [currency]; undefined when not recognized */
   amount: number | undefined
-  /** The file's currency, or the project's when the file's was not recognized */
+  /** The file's currency, or the default one when it was not recognized */
   currency: Currency
   /** datetime-local value; empty when not recognized */
   date: string

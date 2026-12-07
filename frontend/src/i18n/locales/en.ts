@@ -275,7 +275,7 @@ const en: Translations = {
     incomplete: 'Fill in the missing details',
     otherCurrency: 'Recognized in {{currency}} – change it before adding',
     disallowedCurrencies: 'Change the expenses in other currencies',
-    recognizedAmount: 'Recognized as {{amount}}',
+    importedInOtherCurrency: "Imported as {{amount}}, which isn't an allowed currency. Change it and check the amount.",
     edit: 'Edit expense {{title}}',
     remove: 'Remove expense {{title}}',
     untitled: 'Untitled',

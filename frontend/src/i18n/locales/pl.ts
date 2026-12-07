@@ -273,7 +273,7 @@ const pl = {
     incomplete: 'Uzupełnij brakujące dane',
     otherCurrency: 'Rozpoznano w {{currency}} – zmień przed dodaniem',
     disallowedCurrencies: 'Zmień wydatki w innych walutach',
-    recognizedAmount: 'Rozpoznano {{amount}}',
+    importedInOtherCurrency: 'Zaimportowano {{amount}} w niedozwolonej walucie. Zmień ją i sprawdź kwotę.',
     edit: 'Edytuj wydatek {{title}}',
     remove: 'Usuń wydatek {{title}}',
     untitled: 'Bez tytułu',
