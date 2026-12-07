@@ -1,12 +1,10 @@
 import type {Currency} from '@/api/projects'
 import type {RecognizedExpense} from '@/api/recognition'
 
-/** One uploaded file's outcome. A failed one keeps the HTTP status that tells why; none when no response came. */
 export type RecognizedFile =
   | {name: string; status: 'recognized'; expenses: RecognizedExpense[]}
   | {name: string; status: 'failed'; httpStatus: number | null}
 
-/** The translation key explaining why a file couldn't be recognized */
 export const recognitionErrorKey = (httpStatus: number | null) =>
   httpStatus === 415
     ? ('aiImport.errorUnsupported' as const)
@@ -16,7 +14,6 @@ export const recognitionErrorKey = (httpStatus: number | null) =>
 
 /** What the review page gets through the router: the files were recognized in the background beforehand. */
 export interface AiImportState {
-  /** In the order they were picked */
   files: RecognizedFile[]
   /** Personal imports only: the currency assumed when a file's was not recognized */
   currency?: string

@@ -2,9 +2,10 @@ import {Navigate, Route, Routes} from 'react-router'
 import {useAuth} from '@/auth/AuthContext'
 import {AiImportNotifications} from '@/components/AiImportNotifications'
 import {AppHeader} from '@/components/AppHeader'
-import {AiImportPage} from '@/pages/AiImportPage'
 import {JoinPage} from '@/pages/JoinPage'
+import {PersonalAiImportPage} from '@/pages/PersonalAiImportPage'
 import {PersonalExpensesPage} from '@/pages/PersonalExpensesPage'
+import {ProjectAiImportPage} from '@/pages/ProjectAiImportPage'
 import {ProjectPage} from '@/pages/ProjectPage'
 import {ProjectsPage} from '@/pages/ProjectsPage'
 import {SavingsPage} from '@/pages/SavingsPage'
@@ -28,8 +29,8 @@ function App() {
         <Route path="/" element={<ProjectsPage currentUserId={state.userId} />} />
         <Route path="/personal" element={<PersonalExpensesPage />} />
         <Route path="/savings" element={<SavingsPage />} />
-        <Route path="/personal/ai-import" element={<AiImportPage />} />
-        <Route path="/projects/:projectId/ai-import" element={<AiImportPage />} />
+        <Route path="/personal/ai-import" element={<PersonalAiImportPage />} />
+        <Route path="/projects/:projectId/ai-import" element={<ProjectAiImportPage />} />
         <Route path="/projects/:projectId" element={<ProjectPage currentUserId={state.userId} />} />
         <Route path="/join/:projectId/:token" element={<JoinPage username={state.username} />} />
         <Route path="*" element={<Navigate to="/" replace />} />

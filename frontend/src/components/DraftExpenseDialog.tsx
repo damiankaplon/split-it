@@ -14,24 +14,29 @@ import {
 import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
 import type {DraftExpense} from '@/lib/aiImport'
-import {decimalSeparator, fitsInMinorUnits, toMinorUnits, zeroAmount} from '@/lib/money'
+import {currencyOf, decimalSeparator, fitsInMinorUnits, formatAmount, toMinorUnits, zeroAmount} from '@/lib/money'
 
 interface DraftExpenseDialogProps {
   draft: DraftExpense
+  /** The currencies the expense can be saved in */
+  allowedCurrencies: string[]
   tags: string[]
   trigger: ReactNode
   onSaved: (draft: DraftExpense) => void
 }
 
-export function DraftExpenseDialog({draft, tags, trigger, onSaved}: DraftExpenseDialogProps) {
+export function DraftExpenseDialog({draft, allowedCurrencies, tags, trigger, onSaved}: DraftExpenseDialogProps) {
   const {t, i18n} = useTranslation()
-  const currency = draft.currency
+  const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
+  const hasAllowedCurrency = allowedCurrencies.includes(draft.currency.code)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState<number | undefined>()
+  const [currencyCode, setCurrencyCode] = useState(draft.currency.code)
   const [date, setDate] = useState('')
   const [tag, setTag] = useState('')
 
+  const currency = currencyOf(currencyCode)
   const amountInMinorUnits = amount === undefined ? 0 : toMinorUnits(amount, currency)
   const canSubmit = title.trim() !== '' && amountInMinorUnits > 0 && date !== ''
 
@@ -39,7 +44,11 @@ export function DraftExpenseDialog({draft, tags, trigger, onSaved}: DraftExpense
     setOpen(next)
     if (next) {
       setTitle(draft.title)
-      setAmount(draft.amount === undefined ? undefined : draft.amount / 10 ** currency.minorUnits)
+      // An amount in a currency that isn't allowed is not carried over, it has to be entered anew
+      setAmount(
+        hasAllowedCurrency && draft.amount !== undefined ? draft.amount / 10 ** draft.currency.minorUnits : undefined,
+      )
+      setCurrencyCode(hasAllowedCurrency ? draft.currency.code : allowedCurrencies[0])
       setDate(draft.date)
       setTag(draft.tag)
     }
@@ -47,7 +56,7 @@ export function DraftExpenseDialog({draft, tags, trigger, onSaved}: DraftExpense
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    onSaved({...draft, title: title.trim(), amount: amountInMinorUnits, date, tag: tag.trim()})
+    onSaved({...draft, title: title.trim(), amount: amountInMinorUnits, currency, date, tag: tag.trim()})
     setOpen(false)
   }
 
@@ -91,7 +100,31 @@ export function DraftExpenseDialog({draft, tags, trigger, onSaved}: DraftExpense
                   onValueChange={({floatValue}) => setAmount(floatValue)}
                   required
                 />
+                {!hasAllowedCurrency && draft.amount !== undefined && (
+                  <p className="text-[13px] text-muted-foreground">
+                    {t('aiImport.recognizedAmount', {
+                      amount: formatAmount(draft.amount, draft.currency, i18n.language),
+                    })}
+                  </p>
+                )}
               </div>
+              {allowedCurrencies.length > 1 && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="draft-currency">{t('personalExpenseDialog.currencyLabel')}</Label>
+                  <select
+                    id="draft-currency"
+                    className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30"
+                    value={currencyCode}
+                    onChange={(e) => setCurrencyCode(e.target.value)}
+                  >
+                    {allowedCurrencies.map((code) => (
+                      <option key={code} value={code}>
+                        {currencyNames.of(code)} ({code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="flex flex-col gap-2">
                 <Label htmlFor="draft-date">{t('expenseDialog.dateLabel')}</Label>
                 <Input
