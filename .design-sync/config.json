@@ -1,0 +1,61 @@
+{
+  "pkg": "frontend",
+  "globalName": "SplitIt",
+  "shape": "package",
+  "buildCmd": "node .design-sync/build.mjs",
+  "tsconfig": "tsconfig.app.json",
+  "cssEntry": "dist/ds/css/styles.css",
+  "componentSrcMap": {
+    "Alert": "src/components/ui/alert.tsx",
+    "Avatar": "src/components/ui/avatar.tsx",
+    "Button": "src/components/ui/button.tsx",
+    "Card": "src/components/ui/card.tsx",
+    "Dialog": "src/components/ui/dialog.tsx",
+    "DropdownMenu": "src/components/ui/dropdown-menu.tsx",
+    "Input": "src/components/ui/input.tsx",
+    "Label": "src/components/ui/label.tsx",
+    "Tabs": "src/components/ui/tabs.tsx",
+    "LogoMark": "src/components/Logo.tsx",
+    "Wordmark": "src/components/Logo.tsx",
+    "TagBadge": "src/components/TagBadge.tsx"
+  },
+  "dtsPropsFor": {
+    "Alert": "/** 'destructive' tints title, icon and text red. Default 'default'. */\n  variant?: 'default' | 'destructive';\n  className?: string;\n  children?: React.ReactNode;",
+    "Avatar": "/** 24, 32 or 40 px. Default 'default'. */\n  size?: 'default' | 'sm' | 'lg';\n  className?: string;\n  children?: React.ReactNode;",
+    "Button": "/** 'default' is the one primary action per view; 'ai' is for AI features only. */\n  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link' | 'ink' | 'ai';\n  size?: 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg';\n  /** Render the single child element (such as a link) with button styles. */\n  asChild?: boolean;\n  type?: 'button' | 'submit' | 'reset';\n  disabled?: boolean;\n  onClick?: React.MouseEventHandler<HTMLButtonElement>;\n  className?: string;\n  children?: React.ReactNode;",
+    "Card": "className?: string;\n  children?: React.ReactNode;",
+    "Dialog": "open?: boolean;\n  defaultOpen?: boolean;\n  onOpenChange?: (open: boolean) => void;\n  modal?: boolean;\n  children?: React.ReactNode;",
+    "DropdownMenu": "open?: boolean;\n  defaultOpen?: boolean;\n  onOpenChange?: (open: boolean) => void;\n  modal?: boolean;\n  children?: React.ReactNode;",
+    "Input": "type?: string;\n  value?: string | number;\n  defaultValue?: string | number;\n  onChange?: React.ChangeEventHandler<HTMLInputElement>;\n  placeholder?: string;\n  disabled?: boolean;\n  required?: boolean;\n  'aria-invalid'?: boolean;\n  id?: string;\n  name?: string;\n  className?: string;",
+    "Label": "/** id of the control this labels. */\n  htmlFor?: string;\n  className?: string;\n  children?: React.ReactNode;",
+    "LogoMark": "/** 32 or 56 px. Default 'sm'. */\n  size?: 'sm' | 'lg';\n  className?: string;",
+    "Tabs": "defaultValue?: string;\n  value?: string;\n  onValueChange?: (value: string) => void;\n  className?: string;\n  children?: React.ReactNode;",
+    "TagBadge": "name: string;\n  /** '#rrggbb'; neutral style when missing. */\n  color?: string | null;",
+    "Wordmark": "className?: string;"
+  },
+  "docsMap": {
+    "Alert": "../.design-sync/docs/Alert.md",
+    "Avatar": "../.design-sync/docs/Avatar.md",
+    "Button": "../.design-sync/docs/Button.md",
+    "Card": "../.design-sync/docs/Card.md",
+    "Dialog": "../.design-sync/docs/Dialog.md",
+    "DropdownMenu": "../.design-sync/docs/DropdownMenu.md",
+    "Input": "../.design-sync/docs/Input.md",
+    "Label": "../.design-sync/docs/Label.md",
+    "Tabs": "../.design-sync/docs/Tabs.md",
+    "LogoMark": "../.design-sync/docs/LogoMark.md",
+    "Wordmark": "../.design-sync/docs/Wordmark.md",
+    "TagBadge": "../.design-sync/docs/TagBadge.md"
+  },
+  "overrides": {
+    "Dialog": {
+      "cardMode": "single",
+      "viewport": "640x460"
+    },
+    "DropdownMenu": {
+      "cardMode": "single",
+      "viewport": "420x380"
+    }
+  },
+  "readmeHeader": ".design-sync/conventions.md"
+}

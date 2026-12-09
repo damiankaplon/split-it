@@ -8,3 +8,6 @@ Ultimately SplitIt! tells who owe to whom and how much to settle down the projec
 
 ## Personal
 SplitIt! also has embed personal expense tracker. Every project expense is automatically propagated to your personal expenses on amount of the split you had to cover.
+
+## Implementation
+Prefer rework over comments: express intent through types and names. Never remove a comment without checking whether the code now needs reworking.

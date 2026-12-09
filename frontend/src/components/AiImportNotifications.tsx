@@ -2,7 +2,7 @@ import type {ReactNode} from 'react'
 import {AlertCircle, ChevronRight, Loader2, Sparkles, X} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {useNavigate} from 'react-router'
-import {type AiImportState, recognitionErrorKey} from '@/lib/aiImport'
+import {type AiImportReviewState, recognitionErrorKey} from '@/lib/aiImport'
 import {type AiImportJob, dismissAiImport, useAiImportJobs} from '@/lib/aiImportJobs'
 import {cn} from '@/lib/utils'
 
@@ -59,8 +59,8 @@ function AiImportNotification({job}: {job: AiImportJob}) {
   const open = () => {
     // The results move to the review page, so the notification has done its job
     dismissAiImport(job.id)
-    const state: AiImportState = {files: job.files, currency: job.currency}
-    void navigate(job.reviewPath, {state})
+    const state: AiImportReviewState = {files: job.files, originPath: job.originPath}
+    void navigate('/ai-import', {state})
   }
 
   return (

@@ -1,4 +1,4 @@
-import type {Currency} from '@/api/projects'
+import type {Currency, Project} from '@/api/projects'
 import type {RecognizedExpense} from '@/api/recognition'
 
 export type RecognizedFile =
@@ -12,26 +12,35 @@ export const recognitionErrorKey = (httpStatus: number | null) =>
       ? ('aiImport.errorTooLarge' as const)
       : ('aiImport.errorGeneric' as const)
 
-/** What the review page gets through the router: the files were recognized in the background beforehand. */
-export interface AiImportState {
+export type Destination = {kind: 'personal'} | {kind: 'project'; project: Project}
+
+export const PERSONAL: Destination = {kind: 'personal'}
+
+export const acceptsCurrency = (destination: Destination, currency: Currency) =>
+  destination.kind === 'personal' || destination.project.currency.code === currency.code
+
+export const destinationKey = (destination: Destination) =>
+  destination.kind === 'personal' ? 'personal' : destination.project.id
+
+export interface AiImportReviewState {
   files: RecognizedFile[]
-  currency: string
+  originPath: string
 }
 
-/** A recognized expense awaiting confirmation; empty details have to be filled in before it can be added. */
 export interface DraftExpense {
   key: string
-  /** Index of the file it was recognized in; names may repeat (e.g. photos all called image.jpg) */
-  file: number
+  fileIndex: number
   title: string
-  /** Minor units of [currency]; undefined when not recognized */
-  amount: number | undefined
-  /** The file's currency, or the default one when it was not recognized */
+  amountInMinorUnits: number | undefined
   currency: Currency
-  /** datetime-local value; empty when not recognized */
-  date: string
+  recognizedCurrency: Currency
+  dateTimeLocal: string
   tag: string
+  destination: Destination
 }
 
 export const isComplete = (draft: DraftExpense) =>
-  draft.title.trim() !== '' && draft.amount !== undefined && draft.amount > 0 && draft.date !== ''
+  draft.title.trim() !== '' &&
+  draft.amountInMinorUnits !== undefined &&
+  draft.amountInMinorUnits > 0 &&
+  draft.dateTimeLocal !== ''

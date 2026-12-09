@@ -8,8 +8,19 @@ import {TagBadge} from '@/components/TagBadge'
 import {Alert, AlertTitle} from '@/components/ui/alert'
 import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
-import {type DraftExpense, isComplete, recognitionErrorKey, type RecognizedFile} from '@/lib/aiImport'
+import {
+  acceptsCurrency,
+  type Destination,
+  destinationKey,
+  type DraftExpense,
+  isComplete,
+  recognitionErrorKey,
+  type RecognizedFile,
+} from '@/lib/aiImport'
 import {currencyOf, formatAmount, toMinorUnits} from '@/lib/money'
+import {cn} from '@/lib/utils'
+
+const DEFAULT_PERSONAL_CURRENCY = 'PLN'
 
 interface Tag {
   name: string
@@ -18,58 +29,64 @@ interface Tag {
 
 const toDraft = (
   recognized: RecognizedExpense,
-  file: number,
+  fileIndex: number,
   index: number,
+  defaultDestination: Destination,
   defaultCurrency: Currency,
 ): DraftExpense => {
   // The file's currency when it was recognized, the default one otherwise
   const currency: Currency = recognized.currency ?? defaultCurrency
   const amount = recognized.amount === null ? undefined : toMinorUnits(Number(recognized.amount), currency)
   return {
-    key: `${file}-${index}`,
-    file,
+    key: `${fileIndex}-${index}`,
+    fileIndex,
     title: recognized.title ?? '',
-    amount: amount !== undefined && amount > 0 ? amount : undefined,
+    amountInMinorUnits: amount !== undefined && amount > 0 ? amount : undefined,
     currency,
-    date: recognized.date === null ? '' : `${recognized.date}T00:00`,
+    recognizedCurrency: currency,
+    dateTimeLocal: recognized.date === null ? '' : `${recognized.date}T00:00`,
     tag: '',
+    destination: defaultDestination,
   }
 }
 
 export function AiImportPage({
-  defaultCurrency = 'PLN',
-  allowedCurrencies,
+  destinations,
+  defaultDestination,
   files,
   tags,
   onConfirm,
   onDone,
 }: {
-  /** Assumed when a file's currency was not recognized */
-  defaultCurrency?: string
-  /** A draft in any other currency has to be changed before confirming */
-  allowedCurrencies: string[]
+  destinations: Destination[]
+  defaultDestination: Destination
   files: RecognizedFile[]
-  tags: () => Tag[]
-  /** Adds one expense; a rejected one stays on the list */
+  tags: (destination: Destination) => Tag[]
+  /** Adds one expense to its destination; a rejected one stays on the list */
   onConfirm: (expense: DraftExpense) => Promise<void>
   /** Called once every expense has been added */
   onDone: () => void
 }) {
   const {t, i18n} = useTranslation()
+  const defaultCurrency =
+    defaultDestination.kind === 'project' ? defaultDestination.project.currency : currencyOf(DEFAULT_PERSONAL_CURRENCY)
   const [drafts, setDrafts] = useState(() =>
     files.flatMap((file, index) =>
       file.status === 'recognized'
-        ? file.expenses.map((r, i) => toDraft(r, index, i, currencyOf(defaultCurrency)))
+        ? file.expenses.map((r, i) => toDraft(r, index, i, defaultDestination, defaultCurrency))
         : [],
     ),
+  )
+  const projectCurrencies = destinations.flatMap((destination) =>
+    destination.kind === 'project' ? [destination.project.currency.code] : [],
   )
   const [confirming, setConfirming] = useState(false)
   const [failedCount, setFailedCount] = useState(0)
 
   const allComplete = drafts.every(isComplete)
-  const allAllowed = drafts.every((draft) => allowedCurrencies.includes(draft.currency.code))
+  const allAccepted = drafts.every((draft) => acceptsCurrency(draft.destination, draft.currency))
   const groups = files
-    .map((file, index) => ({file, index, drafts: drafts.filter((draft) => draft.file === index)}))
+    .map((file, index) => ({file, index, drafts: drafts.filter((draft) => draft.fileIndex === index)}))
     // A file whose expenses were all removed or added has nothing left to review
     .filter(({file, drafts}) => drafts.length > 0 || file.status === 'failed' || file.expenses.length === 0)
 
@@ -115,8 +132,9 @@ export function AiImportPage({
                 <DraftRow
                   key={draft.key}
                   draft={draft}
-                  allowedCurrencies={allowedCurrencies}
-                  tags={tags()}
+                  destinations={destinations}
+                  currencies={[...new Set([...projectCurrencies, draft.recognizedCurrency.code])].sort()}
+                  tags={tags(draft.destination)}
                   locale={i18n.language}
                   disabled={confirming}
                   onChange={(updated) => setDrafts((all) => all.map((d) => (d.key === updated.key ? updated : d)))}
@@ -131,13 +149,13 @@ export function AiImportPage({
       {drafts.length > 0 && (
         <div className="flex flex-wrap items-center justify-end gap-3">
           {!allComplete && <span className="text-[13px] text-muted-foreground">{t('aiImport.incomplete')}</span>}
-          {!allAllowed && (
-            <span className="text-[13px] text-muted-foreground">{t('aiImport.disallowedCurrencies')}</span>
+          {!allAccepted && (
+            <span className="text-[13px] text-muted-foreground">{t('aiImport.fixCurrencyMismatches')}</span>
           )}
           <Button
             size="lg"
             className="rounded-lg px-4"
-            disabled={!allComplete || !allAllowed || confirming}
+            disabled={!allComplete || !allAccepted || confirming}
             onClick={() => void confirmAll()}
           >
             {confirming ? t('aiImport.confirming') : t('aiImport.confirm', {count: drafts.length})}
@@ -174,7 +192,8 @@ function FileGroup({file, count, children}: {file: RecognizedFile; count: number
 
 function DraftRow({
   draft,
-  allowedCurrencies,
+  destinations,
+  currencies,
   tags,
   locale,
   disabled,
@@ -182,7 +201,8 @@ function DraftRow({
   onRemove,
 }: {
   draft: DraftExpense
-  allowedCurrencies: string[]
+  destinations: Destination[]
+  currencies: string[]
   tags: Tag[]
   locale: string
   disabled: boolean
@@ -192,52 +212,90 @@ function DraftRow({
   const {t} = useTranslation()
   const title = draft.title.trim() || t('aiImport.untitled')
   const missing = <span className="text-destructive">{t('aiImport.missing')}</span>
-  const date = draft.date === '' ? null : new Date(draft.date).toLocaleDateString(locale, {dateStyle: 'medium'})
+  const accepted = acceptsCurrency(draft.destination, draft.currency)
+  const date =
+    draft.dateTimeLocal === '' ? null : new Date(draft.dateTimeLocal).toLocaleDateString(locale, {dateStyle: 'medium'})
   return (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <div className="flex min-w-0 grow flex-col gap-0.5">
-        <span className="truncate font-medium">{draft.title.trim() === '' ? missing : draft.title}</span>
-        <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
-          <span>{date ?? missing}</span>
-          {draft.tag && <TagBadge name={draft.tag} color={tags.find(({name}) => name === draft.tag)?.color} />}
-          {!allowedCurrencies.includes(draft.currency.code) && (
-            <span className="flex items-center gap-1 text-destructive">
-              <TriangleAlert className="size-3.5" />
-              {t('aiImport.otherCurrency', {currency: draft.currency.code})}
+    <li className="flex flex-col gap-2 px-4 py-3">
+      <div className="flex items-center gap-3">
+        <div className="flex min-w-0 grow flex-col gap-0.5">
+          <span className="truncate font-medium">{draft.title.trim() === '' ? missing : draft.title}</span>
+          <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
+            <span>{date ?? missing}</span>
+            {draft.tag && <TagBadge name={draft.tag} color={tags.find(({name}) => name === draft.tag)?.color} />}
+          </span>
+          {draft.destination.kind === 'project' && !accepted && (
+            <span className="flex items-center gap-1 text-[13px] text-destructive">
+              <TriangleAlert className="size-3.5 shrink-0" />
+              {t('aiImport.currencyMismatch', {
+                currency: draft.currency.code,
+                project: draft.destination.project.name,
+                projectCurrency: draft.destination.project.currency.code,
+              })}
             </span>
           )}
+        </div>
+        <span className="shrink-0 font-semibold tabular-nums">
+          {draft.amountInMinorUnits === undefined
+            ? missing
+            : formatAmount(draft.amountInMinorUnits, draft.currency, locale)}
         </span>
+        <DraftExpenseDialog
+          draft={draft}
+          currencies={currencies}
+          tags={tags.map(({name}) => name)}
+          onSaved={onChange}
+          trigger={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-lg text-muted-foreground"
+              aria-label={t('aiImport.edit', {title})}
+              disabled={disabled}
+            >
+              <Pencil />
+            </Button>
+          }
+        />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="rounded-lg text-muted-foreground"
+          aria-label={t('aiImport.remove', {title})}
+          disabled={disabled}
+          onClick={onRemove}
+        >
+          <Trash2 />
+        </Button>
       </div>
-      <span className="shrink-0 font-semibold tabular-nums">
-        {draft.amount === undefined ? missing : formatAmount(draft.amount, draft.currency, locale)}
-      </span>
-      <DraftExpenseDialog
-        draft={draft}
-        allowedCurrencies={allowedCurrencies}
-        tags={tags.map(({name}) => name)}
-        onSaved={onChange}
-        trigger={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="rounded-lg text-muted-foreground"
-            aria-label={t('aiImport.edit', {title})}
-            disabled={disabled}
-          >
-            <Pencil />
-          </Button>
-        }
-      />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="rounded-lg text-muted-foreground"
-        aria-label={t('aiImport.remove', {title})}
-        disabled={disabled}
-        onClick={onRemove}
-      >
-        <Trash2 />
-      </Button>
+      <div className="flex justify-end">
+        <select
+          aria-label={t('aiImport.destination', {title})}
+          className={cn(
+            'h-8 w-fit max-w-full rounded-md border border-input bg-transparent px-2 text-[13px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 dark:bg-input/30',
+            !accepted && 'border-destructive',
+          )}
+          value={destinationKey(draft.destination)}
+          disabled={disabled}
+          onChange={(e) =>
+            onChange({
+              ...draft,
+              destination:
+                destinations.find((destination) => destinationKey(destination) === e.target.value) ?? draft.destination,
+            })
+          }
+        >
+          {destinations.map((destination) => (
+            <option
+              key={destinationKey(destination)}
+              value={destinationKey(destination)}
+              disabled={!acceptsCurrency(destination, draft.currency)}
+            >
+              {destination.kind === 'personal' ? t('aiImport.personalDestination') : destination.project.name}
+            </option>
+          ))}
+        </select>
+      </div>
     </li>
   )
 }

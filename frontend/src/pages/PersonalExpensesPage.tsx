@@ -1,6 +1,6 @@
 import {TagBadge} from '@/components/TagBadge'
 import {type ReactNode, useEffect, useState} from 'react'
-import {AlertCircle, ChevronUp, Pencil, Plus, Search, SlidersHorizontal, Sparkles, Trash2} from 'lucide-react'
+import {AlertCircle, ChevronUp, Pencil, Plus, Search, SlidersHorizontal, Trash2} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {useSearchParams} from 'react-router'
 import {
@@ -12,7 +12,6 @@ import {
   type PersonalExpense,
   type PersonalExpenseSum,
 } from '@/api/personal'
-import {AiImportDialog} from '@/components/AiImportDialog'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DeletePersonalExpenseDialog} from '@/components/DeletePersonalExpenseDialog'
 import {InfiniteScrollTrigger} from '@/components/InfiniteScrollTrigger'
@@ -28,7 +27,6 @@ import {type DateRange, dateRangeQuery, isDateRangeSet} from '@/lib/dateRange'
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs'
 import {formatInstant} from '@/lib/instants'
 import {formatAmount} from '@/lib/money'
-import {startAiImport} from '@/lib/aiImportJobs'
 
 const PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 300
@@ -200,17 +198,6 @@ export function PersonalExpensesPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <AiImportDialog
-            onUpload={(files) =>
-              startAiImport({files, reviewPath: '/personal/ai-import', currency: lastCurrency ?? DEFAULT_CURRENCY})
-            }
-            trigger={
-              <Button variant="ai" className="rounded-lg">
-                <Sparkles />
-                {t('aiImport.button')}
-              </Button>
-            }
-          />
           <PersonalExpenseDialog
             defaultCurrency={lastCurrency ?? DEFAULT_CURRENCY}
             tags={tags}

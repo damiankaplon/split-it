@@ -1,13 +1,11 @@
 import {TagBadge} from '@/components/TagBadge'
 import {type ReactNode, useEffect, useState} from 'react'
-import {AlertCircle, ArrowLeft, ChevronUp, Pencil, Plus, Search, SlidersHorizontal, Sparkles} from 'lucide-react'
+import {AlertCircle, ArrowLeft, ChevronUp, Pencil, Plus, Search, SlidersHorizontal} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Link, useParams, useSearchParams} from 'react-router'
 import {ApiError} from '@/api/client'
 import {type Expense, getExpensesTotal, getTotalsByTag, listExpenses, listTags, mergeTags} from '@/api/expenses'
 import {type Currency, listMembers, listProjects, type Project, type ProjectMember} from '@/api/projects'
-import {AiImportDialog} from '@/components/AiImportDialog'
-import {startAiImport} from '@/lib/aiImportJobs'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DebtsPanel} from '@/components/DebtsPanel'
 import {ExpenseDialog} from '@/components/ExpenseDialog'
@@ -264,15 +262,6 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
         </div>
         <div className="flex items-center gap-2">
           {isOwner && <InviteDialog project={project} currentUserId={currentUserId} />}
-          <AiImportDialog
-            onUpload={(files) => startAiImport({files, reviewPath: `/projects/${project.id}/ai-import`})}
-            trigger={
-              <Button variant="ai" className="rounded-lg">
-                <Sparkles />
-                {t('aiImport.button')}
-              </Button>
-            }
-          />
           <ExpenseDialog
             projectId={project.id}
             currency={project.currency}
