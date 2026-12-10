@@ -1,3 +1,4 @@
+import {shrinkPhotoForRecognition} from '@/lib/shrinkPhotoForRecognition'
 import {apiFetch} from './client'
 
 /** Any detail may be null, but not all of them. */
@@ -11,8 +12,8 @@ export interface RecognizedExpense {
 }
 
 /** Images, PDFs and CSVs are supported. The call can take a while; nothing is saved. */
-export const recognizeExpenses = (file: File) => {
+export const recognizeExpenses = async (file: File) => {
   const body = new FormData()
-  body.append('file', file)
+  body.append('file', await shrinkPhotoForRecognition(file))
   return apiFetch<RecognizedExpense[]>('/recognition', {method: 'POST', body})
 }
