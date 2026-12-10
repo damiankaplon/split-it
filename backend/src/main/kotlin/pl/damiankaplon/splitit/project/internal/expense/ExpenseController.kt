@@ -3,6 +3,7 @@ package pl.damiankaplon.splitit.project.internal.expense
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
+import jakarta.validation.constraints.Size
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
@@ -219,6 +220,35 @@ class ExpenseController(
         return tags.findByIdProjectIdOrderByIdNameAsc(projectId).map(ExpenseTag::name)
     }
 
+    data class TagSuggestionsRequest(
+        @field:Size(max = MAX_SUGGESTED_TITLES) val titles: List<String>,
+    )
+
+    data class SuggestedTag(
+        val name: String,
+        val color: String,
+    )
+
+    data class TagSuggestion(
+        val title: String,
+        val tag: SuggestedTag?,
+    )
+
+    @PostMapping("/tags/suggestions")
+    @Transactional(readOnly = true)
+    fun suggestTags(
+        @PathVariable projectId: UUID,
+        @Valid @RequestBody request: TagSuggestionsRequest,
+        @AuthenticationPrincipal jwt: Jwt,
+    ): List<TagSuggestion> {
+        requireMember(projectId, jwt)
+        val tagColors = tagColors(projectId)
+        return request.titles.map { title ->
+            val tagName = expenses.suggestTagName(projectId, title)
+            TagSuggestion(title, tagName?.let { SuggestedTag(it, tagColors.getValue(it)) })
+        }
+    }
+
     data class MergeTagsRequest(
         @field:NotBlank val from: String,
         @field:NotBlank val to: String,
@@ -268,5 +298,6 @@ class ExpenseController(
     companion object {
         const val DEFAULT_PAGE_SIZE = 20
         const val MAX_PAGE_SIZE = 100
+        const val MAX_SUGGESTED_TITLES = 100
     }
 }

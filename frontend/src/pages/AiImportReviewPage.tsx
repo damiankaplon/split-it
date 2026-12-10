@@ -2,8 +2,8 @@ import {useEffect, useState} from 'react'
 import {AlertCircle, Loader2} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {matchPath, Navigate, useLocation, useNavigate} from 'react-router'
-import {createExpense, listTags} from '@/api/expenses'
-import {createPersonalExpense, listPersonalTags} from '@/api/personal'
+import {createExpense, listTags, suggestTags} from '@/api/expenses'
+import {createPersonalExpense, listPersonalTags, suggestPersonalTags} from '@/api/personal'
 import {listProjects} from '@/api/projects'
 import {AiImportLayout} from '@/components/AiImportLayout'
 import {Alert, AlertTitle} from '@/components/ui/alert'
@@ -15,6 +15,7 @@ import {
   type DraftExpense,
   PERSONAL,
   type RecognizedFile,
+  tagOf,
 } from '@/lib/aiImport'
 import {inputValueToInstant} from '@/lib/instants'
 import {AiImportPage} from '@/pages/AiImportPage'
@@ -23,6 +24,11 @@ interface Destinations {
   all: Destination[]
   tagNames: Record<string, string[]>
 }
+
+const suggestDestinationTags = (destination: Destination) =>
+  destination.kind === 'personal'
+    ? suggestPersonalTags
+    : (titles: string[]) => suggestTags(destination.project.id, titles)
 
 const listDestinationTags = (destination: Destination) =>
   destination.kind === 'personal' ? listPersonalTags() : listTags(destination.project.id)
@@ -96,7 +102,7 @@ function AiImportReview({files, originPath}: {files: RecognizedFile[]; originPat
       title: draft.title.trim(),
       date: inputValueToInstant(draft.dateTimeLocal),
       amount: draft.amountInMinorUnits ?? 0,
-      tag: draft.tag.trim() || undefined,
+      tag: tagOf(draft).trim() || undefined,
     }
     if (draft.destination.kind === 'project') await createExpense(draft.destination.project.id, expense)
     else await createPersonalExpense({...expense, currency: draft.currency.code})
@@ -111,6 +117,7 @@ function AiImportReview({files, originPath}: {files: RecognizedFile[]; originPat
         tags={(destination) =>
           (destinations.tagNames[destinationKey(destination)] ?? []).map((name) => ({name, color: null}))
         }
+        suggestTags={suggestDestinationTags}
         onConfirm={addExpense}
         onDone={() => void navigate(originPath)}
       />

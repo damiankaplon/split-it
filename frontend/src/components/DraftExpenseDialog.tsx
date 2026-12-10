@@ -15,16 +15,19 @@ import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
 import type {DraftExpense} from '@/lib/aiImport'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, toMinorUnits, zeroAmount} from '@/lib/money'
+import {type SuggestTags, useSuggestedTag} from '@/lib/tagSuggestion'
+import {cn} from '@/lib/utils'
 
 interface DraftExpenseDialogProps {
   draft: DraftExpense
   currencies: string[]
   tags: string[]
+  suggestTags: SuggestTags
   trigger: ReactNode
   onSaved: (draft: DraftExpense) => void
 }
 
-export function DraftExpenseDialog({draft, currencies, tags, trigger, onSaved}: DraftExpenseDialogProps) {
+export function DraftExpenseDialog({draft, currencies, tags, suggestTags, trigger, onSaved}: DraftExpenseDialogProps) {
   const {t, i18n} = useTranslation()
   const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
@@ -32,7 +35,13 @@ export function DraftExpenseDialog({draft, currencies, tags, trigger, onSaved}: 
   const [amount, setAmount] = useState<number | undefined>()
   const [currencyCode, setCurrencyCode] = useState(draft.currency.code)
   const [date, setDate] = useState('')
-  const [tag, setTag] = useState('')
+  const [typedTag, setTypedTag] = useState<string | null>(null)
+
+  const titleChanged = title.trim() !== draft.title.trim()
+  const suggestedForChangedTitle = useSuggestedTag(title, titleChanged ? suggestTags : null)
+  const suggestedTag = titleChanged ? suggestedForChangedTitle : draft.suggestedTag
+  const tag = typedTag ?? suggestedTag?.name ?? ''
+  const tagIsSuggested = typedTag === null && suggestedTag !== null
 
   const currency = currencyOf(currencyCode)
   const amountInMinorUnits = amount === undefined ? 0 : toMinorUnits(amount, currency)
@@ -53,13 +62,21 @@ export function DraftExpenseDialog({draft, currencies, tags, trigger, onSaved}: 
       )
       setCurrencyCode(draft.currency.code)
       setDate(draft.dateTimeLocal)
-      setTag(draft.tag)
+      setTypedTag(draft.typedTag)
     }
   }
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    onSaved({...draft, title: title.trim(), amountInMinorUnits, currency, dateTimeLocal: date, tag: tag.trim()})
+    onSaved({
+      ...draft,
+      title: title.trim(),
+      amountInMinorUnits,
+      currency,
+      dateTimeLocal: date,
+      typedTag: typedTag?.trim() ?? null,
+      suggestedTag,
+    })
     setOpen(false)
   }
 
@@ -143,7 +160,7 @@ export function DraftExpenseDialog({draft, currencies, tags, trigger, onSaved}: 
                 placeholder={t('expenseDialog.tagPlaceholder')}
                 className="h-11 rounded-lg"
                 value={tag}
-                onChange={(e) => setTag(e.target.value)}
+                onChange={(e) => setTypedTag(e.target.value)}
                 autoComplete="off"
               />
               <datalist id="draft-tag-options">
@@ -151,6 +168,9 @@ export function DraftExpenseDialog({draft, currencies, tags, trigger, onSaved}: 
                   <option key={name} value={name} />
                 ))}
               </datalist>
+              <p className={cn('text-[13px] text-muted-foreground', !tagIsSuggested && 'invisible')}>
+                {t('expenseDialog.tagSuggested')}
+              </p>
             </div>
           </div>
 

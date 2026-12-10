@@ -1,4 +1,4 @@
-import {type ReactNode, useState} from 'react'
+import {type ReactNode, useEffect, useEffectEvent, useState} from 'react'
 import {AlertCircle, FileText, Pencil, Trash2, TriangleAlert} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import type {Currency} from '@/api/projects'
@@ -16,11 +16,14 @@ import {
   isComplete,
   recognitionErrorKey,
   type RecognizedFile,
+  tagOf,
 } from '@/lib/aiImport'
 import {currencyOf, formatAmount, toMinorUnits} from '@/lib/money'
+import type {SuggestTags} from '@/lib/tagSuggestion'
 import {cn} from '@/lib/utils'
 
 const DEFAULT_PERSONAL_CURRENCY = 'PLN'
+const MAX_SUGGESTED_TITLES = 100
 
 interface Tag {
   name: string
@@ -45,7 +48,8 @@ const toDraft = (
     currency,
     recognizedCurrency: currency,
     dateTimeLocal: recognized.date === null ? '' : `${recognized.date}T00:00`,
-    tag: '',
+    typedTag: null,
+    suggestedTag: null,
     destination: defaultDestination,
   }
 }
@@ -55,6 +59,7 @@ export function AiImportPage({
   defaultDestination,
   files,
   tags,
+  suggestTags,
   onConfirm,
   onDone,
 }: {
@@ -62,6 +67,7 @@ export function AiImportPage({
   defaultDestination: Destination
   files: RecognizedFile[]
   tags: (destination: Destination) => Tag[]
+  suggestTags: (destination: Destination) => SuggestTags
   /** Adds one expense to its destination; a rejected one stays on the list */
   onConfirm: (expense: DraftExpense) => Promise<void>
   /** Called once every expense has been added */
@@ -82,6 +88,38 @@ export function AiImportPage({
   )
   const [confirming, setConfirming] = useState(false)
   const [failedCount, setFailedCount] = useState(0)
+
+  const suggestTagsOf = (asked: DraftExpense[]) => {
+    const titled = asked.filter((draft) => draft.title.trim() !== '')
+    const askedDestinations = new Map(titled.map((draft) => [destinationKey(draft.destination), draft.destination]))
+    for (const [key, destination] of askedDestinations) {
+      const ofDestination = titled.filter((draft) => destinationKey(draft.destination) === key)
+      for (let start = 0; start < ofDestination.length; start += MAX_SUGGESTED_TITLES) {
+        const batch = ofDestination.slice(start, start + MAX_SUGGESTED_TITLES)
+        suggestTags(destination)(batch.map((draft) => draft.title)).then(
+          (suggestions) =>
+            setDrafts((all) =>
+              all.map((draft) => {
+                const index = batch.findIndex((asked) => asked.key === draft.key)
+                const stillAsAsked =
+                  index >= 0 && draft.title === batch[index].title && destinationKey(draft.destination) === key
+                return stillAsAsked ? {...draft, suggestedTag: suggestions[index]?.tag ?? null} : draft
+              }),
+            ),
+          () => undefined,
+        )
+      }
+    }
+  }
+
+  const suggestInitialTags = useEffectEvent(() => suggestTagsOf(drafts))
+  useEffect(() => suggestInitialTags(), [])
+
+  const changeDestination = (draft: DraftExpense, destination: Destination) => {
+    const moved = {...draft, destination, suggestedTag: null}
+    setDrafts((all) => all.map((d) => (d.key === moved.key ? moved : d)))
+    suggestTagsOf([moved])
+  }
 
   const allComplete = drafts.every(isComplete)
   const allAccepted = drafts.every((draft) => acceptsCurrency(draft.destination, draft.currency))
@@ -135,9 +173,11 @@ export function AiImportPage({
                   destinations={destinations}
                   currencies={[...new Set([...projectCurrencies, draft.recognizedCurrency.code])].sort()}
                   tags={tags(draft.destination)}
+                  suggestTags={suggestTags(draft.destination)}
                   locale={i18n.language}
                   disabled={confirming}
                   onChange={(updated) => setDrafts((all) => all.map((d) => (d.key === updated.key ? updated : d)))}
+                  onDestinationChange={(destination) => changeDestination(draft, destination)}
                   onRemove={() => setDrafts((all) => all.filter((d) => d.key !== draft.key))}
                 />
               ))}
@@ -195,22 +235,28 @@ function DraftRow({
   destinations,
   currencies,
   tags,
+  suggestTags,
   locale,
   disabled,
   onChange,
+  onDestinationChange,
   onRemove,
 }: {
   draft: DraftExpense
   destinations: Destination[]
   currencies: string[]
   tags: Tag[]
+  suggestTags: SuggestTags
   locale: string
   disabled: boolean
   onChange: (draft: DraftExpense) => void
+  onDestinationChange: (destination: Destination) => void
   onRemove: () => void
 }) {
   const {t} = useTranslation()
   const title = draft.title.trim() || t('aiImport.untitled')
+  const tag = tagOf(draft)
+  const tagColor = draft.typedTag === null ? draft.suggestedTag?.color : tags.find(({name}) => name === tag)?.color
   const missing = <span className="text-destructive">{t('aiImport.missing')}</span>
   const accepted = acceptsCurrency(draft.destination, draft.currency)
   const date =
@@ -222,7 +268,7 @@ function DraftRow({
           <span className="truncate font-medium">{draft.title.trim() === '' ? missing : draft.title}</span>
           <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
             <span>{date ?? missing}</span>
-            {draft.tag && <TagBadge name={draft.tag} color={tags.find(({name}) => name === draft.tag)?.color} />}
+            {tag && <TagBadge name={tag} color={tagColor} />}
           </span>
           {draft.destination.kind === 'project' && !accepted && (
             <span className="flex items-center gap-1 text-[13px] text-destructive">
@@ -244,6 +290,7 @@ function DraftRow({
           draft={draft}
           currencies={currencies}
           tags={tags.map(({name}) => name)}
+          suggestTags={suggestTags}
           onSaved={onChange}
           trigger={
             <Button
@@ -278,11 +325,9 @@ function DraftRow({
           value={destinationKey(draft.destination)}
           disabled={disabled}
           onChange={(e) =>
-            onChange({
-              ...draft,
-              destination:
-                destinations.find((destination) => destinationKey(destination) === e.target.value) ?? draft.destination,
-            })
+            onDestinationChange(
+              destinations.find((destination) => destinationKey(destination) === e.target.value) ?? draft.destination,
+            )
           }
         >
           {destinations.map((destination) => (

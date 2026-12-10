@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
+import jakarta.validation.constraints.Size
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.jpa.domain.Specification
 import org.springframework.format.annotation.DateTimeFormat
@@ -36,6 +37,7 @@ import java.util.UUID
 
 private const val DEFAULT_PAGE_SIZE = 20
 private const val MAX_PAGE_SIZE = 100L
+private const val MAX_SUGGESTED_TITLES = 100
 
 /** Every endpoint works only on the calling user's own personal expenses. */
 @RestController
@@ -277,6 +279,34 @@ class PersonalExpenseController(
             .findByIdOwnerIdOrderByIdNameAsc(jwt.userIdOrThrow())
             .map(PersonalExpenseTag::name)
             .sortedWith(String.CASE_INSENSITIVE_ORDER)
+
+    data class TagSuggestionsRequest(
+        @field:Size(max = MAX_SUGGESTED_TITLES) val titles: List<String>,
+    )
+
+    data class SuggestedTag(
+        val name: String,
+        val color: String,
+    )
+
+    data class TagSuggestion(
+        val title: String,
+        val tag: SuggestedTag?,
+    )
+
+    @PostMapping("/tags/suggestions")
+    @Transactional(readOnly = true)
+    fun suggestTags(
+        @Valid @RequestBody request: TagSuggestionsRequest,
+        @AuthenticationPrincipal jwt: Jwt,
+    ): List<TagSuggestion> {
+        val ownerId = jwt.userIdOrThrow()
+        val tagColors = tagColors(ownerId)
+        return request.titles.map { title ->
+            val tagName = expenses.suggestTagName(ownerId, title)
+            TagSuggestion(title, tagName?.let { SuggestedTag(it, tagColors.getValue(it)) })
+        }
+    }
 
     data class MergeTagsRequest(
         @field:NotBlank val from: String,

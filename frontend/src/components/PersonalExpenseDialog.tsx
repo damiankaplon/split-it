@@ -1,7 +1,7 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
-import {createPersonalExpense, type PersonalExpense, updatePersonalExpense} from '@/api/personal'
+import {createPersonalExpense, type PersonalExpense, suggestPersonalTags, updatePersonalExpense} from '@/api/personal'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -17,6 +17,8 @@ import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
 import {inputValueToInstant, instantToInputValue, nowInputValue} from '@/lib/instants'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, PROJECT_CURRENCIES, toMinorUnits, zeroAmount} from '@/lib/money'
+import {useSuggestedTag} from '@/lib/tagSuggestion'
+import {cn} from '@/lib/utils'
 
 interface PersonalExpenseDialogProps {
   /** Currency preselected for a new expense. */
@@ -38,11 +40,14 @@ export function PersonalExpenseDialog({defaultCurrency, tags, expense, trigger, 
   const [amount, setAmount] = useState<number | undefined>()
   const [currencyCode, setCurrencyCode] = useState(defaultCurrency)
   const [date, setDate] = useState('')
-  const [tag, setTag] = useState('')
+  const [typedTag, setTypedTag] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const editing = expense !== undefined
+  const suggestedTag = useSuggestedTag(title, editing ? null : suggestPersonalTags)
+  const tag = typedTag ?? suggestedTag?.name ?? ''
+  const tagIsSuggested = typedTag === null && suggestedTag !== null
   const currency = currencyOf(currencyCode)
   // An edited expense may use a currency outside the offered list
   const currencyOptions = PROJECT_CURRENCIES.includes(currencyCode)
@@ -63,7 +68,7 @@ export function PersonalExpenseDialog({defaultCurrency, tags, expense, trigger, 
       setAmount(expense && expense.amount / 10 ** expense.currency.minorUnits)
       setCurrencyCode(expense?.currency.code ?? defaultCurrency)
       setDate(expense ? instantToInputValue(expense.date) : nowInputValue())
-      setTag(expense?.tag ?? '')
+      setTypedTag(expense?.tag ?? null)
       setError(null)
     }
   }
@@ -174,7 +179,7 @@ export function PersonalExpenseDialog({defaultCurrency, tags, expense, trigger, 
                 placeholder={t('personalExpenseDialog.tagPlaceholder')}
                 className="h-11 rounded-lg"
                 value={tag}
-                onChange={(e) => setTag(e.target.value)}
+                onChange={(e) => setTypedTag(e.target.value)}
                 autoComplete="off"
               />
               <datalist id="personal-expense-tag-options">
@@ -182,6 +187,11 @@ export function PersonalExpenseDialog({defaultCurrency, tags, expense, trigger, 
                   <option key={name} value={name} />
                 ))}
               </datalist>
+              {!editing && (
+                <p className={cn('text-[13px] text-muted-foreground', !tagIsSuggested && 'invisible')}>
+                  {t('personalExpenseDialog.tagSuggested')}
+                </p>
+              )}
             </div>
 
             {error && (

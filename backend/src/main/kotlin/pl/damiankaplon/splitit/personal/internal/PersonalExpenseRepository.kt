@@ -3,7 +3,9 @@ package pl.damiankaplon.splitit.personal.internal
 import jakarta.persistence.EntityNotFoundException
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor
+import org.springframework.data.jpa.repository.Query
 import org.springframework.stereotype.Repository
+import pl.damiankaplon.splitit.kernel.TagSuggestionTuning
 import pl.damiankaplon.splitit.kernel.UserId
 import java.util.UUID
 
@@ -11,6 +13,53 @@ import java.util.UUID
 interface PersonalExpenseRepository :
     JpaRepository<PersonalExpense, UUID>,
     JpaSpecificationExecutor<PersonalExpense> {
+    @Query(
+        nativeQuery = true,
+        value = """
+        with most_similar_tagged as (
+            select tag_name,
+                   greatest(
+                       word_similarity(title_without_case_accents_digits, query_without_case_accents_digits),
+                       word_similarity(query_without_case_accents_digits, title_without_case_accents_digits)
+                   ) as similarity
+            from (
+                select tag_name, date,
+                       regexp_replace(unaccent(lower(title)), '[0-9]+', ' ', 'g') as title_without_case_accents_digits,
+                       regexp_replace(unaccent(lower(:title)), '[0-9]+', ' ', 'g') as query_without_case_accents_digits
+                from personal_expense
+                where owner_id = :ownerId and tag_name is not null
+            ) tagged
+            order by similarity desc, date desc
+            limit :mostSimilarCount
+        )
+        select tag_name
+        from most_similar_tagged
+        where similarity >= :minSimilarity
+        group by tag_name
+        order by sum(similarity) desc, tag_name
+        limit 1
+        """,
+    )
+    fun findTagMostVotedByMostSimilarTitles(
+        ownerId: String,
+        title: String,
+        mostSimilarCount: Int,
+        minSimilarity: Double,
+    ): String?
+
+    fun suggestTagName(
+        ownerId: UserId,
+        title: String,
+    ): String? {
+        val trimmed = title.trim().takeIf { it.isNotEmpty() } ?: return null
+        return findTagMostVotedByMostSimilarTitles(
+            ownerId.value,
+            trimmed,
+            TagSuggestionTuning.MOST_SIMILAR_TAGGED_EXPENSES_VOTING,
+            TagSuggestionTuning.MIN_TITLE_SIMILARITY_TO_VOTE,
+        )
+    }
+
     fun findByOwnerIdAndTagName(
         ownerId: UserId,
         tagName: String,

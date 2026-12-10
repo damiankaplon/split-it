@@ -1,7 +1,7 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
-import {createExpense, type Expense, updateExpense} from '@/api/expenses'
+import {createExpense, type Expense, suggestTags, updateExpense} from '@/api/expenses'
 import type {Currency} from '@/api/projects'
 import {Button} from '@/components/ui/button'
 import {
@@ -18,6 +18,8 @@ import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
 import {inputValueToInstant, instantToInputValue, nowInputValue} from '@/lib/instants'
 import {decimalSeparator, fitsInMinorUnits, toMinorUnits, zeroAmount} from '@/lib/money'
+import {useSuggestedTag} from '@/lib/tagSuggestion'
+import {cn} from '@/lib/utils'
 
 interface ExpenseDialogProps {
   projectId: string
@@ -37,11 +39,14 @@ export function ExpenseDialog({projectId, currency, tags, expense, trigger, onSa
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState<number | undefined>()
   const [date, setDate] = useState('')
-  const [tag, setTag] = useState('')
+  const [typedTag, setTypedTag] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const editing = expense !== undefined
+  const suggestedTag = useSuggestedTag(title, editing ? null : (titles) => suggestTags(projectId, titles))
+  const tag = typedTag ?? suggestedTag?.name ?? ''
+  const tagIsSuggested = typedTag === null && suggestedTag !== null
   const amountInMinorUnits = amount === undefined ? 0 : toMinorUnits(amount, currency)
   const canSubmit = !submitting && title.trim() !== '' && amountInMinorUnits > 0 && date !== ''
 
@@ -51,7 +56,7 @@ export function ExpenseDialog({projectId, currency, tags, expense, trigger, onSa
       setTitle(expense?.title ?? '')
       setAmount(expense && expense.amount / 10 ** currency.minorUnits)
       setDate(expense ? instantToInputValue(expense.date) : nowInputValue())
-      setTag(expense?.tag ?? '')
+      setTypedTag(expense?.tag ?? null)
       setError(null)
     }
   }
@@ -143,7 +148,7 @@ export function ExpenseDialog({projectId, currency, tags, expense, trigger, onSa
                 placeholder={t('expenseDialog.tagPlaceholder')}
                 className="h-11 rounded-lg"
                 value={tag}
-                onChange={(e) => setTag(e.target.value)}
+                onChange={(e) => setTypedTag(e.target.value)}
                 autoComplete="off"
               />
               <datalist id="expense-tag-options">
@@ -151,6 +156,11 @@ export function ExpenseDialog({projectId, currency, tags, expense, trigger, onSa
                   <option key={name} value={name} />
                 ))}
               </datalist>
+              {!editing && (
+                <p className={cn('text-[13px] text-muted-foreground', !tagIsSuggested && 'invisible')}>
+                  {t('expenseDialog.tagSuggested')}
+                </p>
+              )}
             </div>
 
             {error && (

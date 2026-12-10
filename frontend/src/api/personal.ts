@@ -1,5 +1,5 @@
 import {apiFetch} from './client'
-import type {TagTotal} from './expenses'
+import type {TagSuggestion, TagTotal} from './expenses'
 import type {Currency} from './projects'
 import {dayRangeParams} from '@/lib/instants'
 
@@ -150,3 +150,6 @@ export const getSavings = (from: string, to: string) => {
   const params = new URLSearchParams({from, to})
   return apiFetch<Savings[]>(`/personal/savings?${params.toString()}`)
 }
+
+export const suggestPersonalTags = (titles: string[]) =>
+  apiFetch<TagSuggestion[]>('/personal/tags/suggestions', {method: 'POST', body: JSON.stringify({titles})})

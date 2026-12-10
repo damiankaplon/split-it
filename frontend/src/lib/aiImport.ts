@@ -1,5 +1,6 @@
 import type {Currency, Project} from '@/api/projects'
 import type {RecognizedExpense} from '@/api/recognition'
+import type {SuggestedTag} from '@/api/expenses'
 
 export type RecognizedFile =
   | {name: string; status: 'recognized'; expenses: RecognizedExpense[]}
@@ -35,7 +36,8 @@ export interface DraftExpense {
   currency: Currency
   recognizedCurrency: Currency
   dateTimeLocal: string
-  tag: string
+  typedTag: string | null
+  suggestedTag: SuggestedTag | null
   destination: Destination
 }
 
@@ -44,3 +46,5 @@ export const isComplete = (draft: DraftExpense) =>
   draft.amountInMinorUnits !== undefined &&
   draft.amountInMinorUnits > 0 &&
   draft.dateTimeLocal !== ''
+
+export const tagOf = (draft: DraftExpense) => draft.typedTag ?? draft.suggestedTag?.name ?? ''
