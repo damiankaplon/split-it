@@ -5,7 +5,6 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import org.springframework.data.domain.PageRequest
-import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
@@ -25,6 +24,13 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import pl.damiankaplon.splitit.kernel.UserId
 import pl.damiankaplon.splitit.project.internal.ProjectRepository
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseSpecifications.createdBy
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseSpecifications.dateFrom
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseSpecifications.dateTo
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseSpecifications.hasTag
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseSpecifications.inProject
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseSpecifications.listedBefore
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseSpecifications.titleContains
 import pl.damiankaplon.splitit.subjectOrThrow
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -92,11 +98,9 @@ class ExpenseController(
     ): ExpensePage {
         requireMember(projectId, jwt)
         if (page < 0) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "page must not be negative")
-        if (size !in 1..MAX_PAGE_SIZE) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be between 1 and $MAX_PAGE_SIZE")
-        }
+        requireValidPageSize(size)
         val spec = filterSpec(projectId, tag, title, createdBy, from, to)
-        val pageRequest = PageRequest.of(page, size, Sort.by(Sort.Order.desc("data.date"), Sort.Order.desc("id")))
+        val pageRequest = PageRequest.of(page, size, ExpenseSpecifications.NEWEST_FIRST)
         val result = expenses.findAll(spec, pageRequest)
         val tagColors = tagColors(projectId)
         return ExpensePage(
@@ -107,6 +111,38 @@ class ExpenseController(
             totalPages = result.totalPages,
             hasNext = result.hasNext(),
         )
+    }
+
+    data class ExpensePagePosition(
+        val page: Int,
+    )
+
+    /**
+     * The page of the unfiltered [list] holding the expense, for the given
+     * page [size].
+     */
+    @GetMapping("/expenses/page")
+    @Transactional(readOnly = true)
+    fun locatePage(
+        @PathVariable projectId: UUID,
+        @RequestParam expenseId: UUID,
+        @RequestParam(defaultValue = "$DEFAULT_PAGE_SIZE") size: Int,
+        @AuthenticationPrincipal jwt: Jwt,
+    ): ExpensePagePosition {
+        requireMember(projectId, jwt)
+        requireValidPageSize(size)
+        val expense = expenses.findByIdAndProjectIdOrThrow(expenseId, projectId)
+        val listedBefore =
+            expenses.count(
+                inProject(projectId).and(listedBefore(expense)),
+            )
+        return ExpensePagePosition((listedBefore / size).toInt())
+    }
+
+    private fun requireValidPageSize(size: Int) {
+        if (size !in 1..MAX_PAGE_SIZE) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be between 1 and $MAX_PAGE_SIZE")
+        }
     }
 
     data class ExpenseTotal(
@@ -122,13 +158,13 @@ class ExpenseController(
         to: ZonedDateTime?,
     ): Specification<Expense> =
         listOfNotNull(
-            ExpenseSpecifications.inProject(projectId),
-            tag?.trim()?.takeIf { it.isNotEmpty() }?.let(ExpenseSpecifications::hasTag),
-            title?.trim()?.takeIf { it.isNotEmpty() }?.let(ExpenseSpecifications::titleContains),
-            createdBy?.trim()?.takeIf { it.isNotEmpty() }?.let(ExpenseSpecifications::createdBy),
-            from?.toInstant()?.let(ExpenseSpecifications::dateFrom),
-            to?.toInstant()?.let(ExpenseSpecifications::dateTo),
-        ).fold(Specification.unrestricted<Expense>()) { acc, next -> acc.and(next) }
+            inProject(projectId),
+            tag?.trim()?.takeIf { it.isNotEmpty() }?.let(::hasTag),
+            title?.trim()?.takeIf { it.isNotEmpty() }?.let(::titleContains),
+            createdBy?.trim()?.takeIf { it.isNotEmpty() }?.let(::createdBy),
+            from?.toInstant()?.let(::dateFrom),
+            to?.toInstant()?.let(::dateTo),
+        ).fold(Specification.unrestricted()) { acc, next -> acc.and(next) }
 
     /**
      * Sum of the project's expenses matching the same optional filters as the

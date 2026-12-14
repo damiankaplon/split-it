@@ -1,10 +1,18 @@
 import {TagBadge} from '@/components/TagBadge'
-import {type ReactNode, useEffect, useState} from 'react'
+import {type ReactNode, useEffect, useRef, useState} from 'react'
 import {AlertCircle, ArrowLeft, ChevronUp, Pencil, Plus, Search, SlidersHorizontal} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Link, useParams, useSearchParams} from 'react-router'
 import {ApiError} from '@/api/client'
-import {type Expense, getExpensesTotal, getTotalsByTag, listExpenses, listTags, mergeTags} from '@/api/expenses'
+import {
+  type Expense,
+  getExpensesTotal,
+  getTotalsByTag,
+  listExpenses,
+  listTags,
+  locateExpensePage,
+  mergeTags,
+} from '@/api/expenses'
 import {type Currency, listMembers, listProjects, type Project, type ProjectMember} from '@/api/projects'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DebtsPanel} from '@/components/DebtsPanel'
@@ -25,8 +33,31 @@ import {formatInstant} from '@/lib/instants'
 import {formatAmount} from '@/lib/money'
 import {cn} from '@/lib/utils'
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 300
+const HIGHLIGHT_MS = 2500
+const LINKED_EXPENSE_PARAM = 'expense'
+
+const expenseElementId = (expenseId: string) => `expense-${expenseId}`
+
+const expenseListQuery = (
+  page: number,
+  filters: {title: string; tag: string | null; creator: string | null; dates: DateRange},
+) => ({
+  page,
+  size: PAGE_SIZE,
+  title: filters.title,
+  tag: filters.tag ?? undefined,
+  createdBy: filters.creator ?? undefined,
+  ...dateRangeQuery(filters.dates),
+})
+
+/** Null when the expense no longer exists in the project. */
+const findLinkedExpensePage = (projectId: string, expenseId: string) =>
+  locateExpensePage(projectId, expenseId, PAGE_SIZE).catch((e: unknown) => {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  })
 
 type ProjectState =
   | {status: 'loading'}
@@ -36,7 +67,7 @@ type ProjectState =
 type ExpensesState =
   | {status: 'loading'}
   | {status: 'error'}
-  | {status: 'loaded'; items: Expense[]; page: number; hasNext: boolean; total: number}
+  | {status: 'loaded'; items: Expense[]; firstPage: number; lastPage: number; hasNext: boolean; total: number}
 
 // Forbidden and not-found both mean the user can't see this project; other failures show the raw error.
 const errorMessage = (e: unknown) =>
@@ -124,10 +155,15 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
   const [debtsReloadKey, setDebtsReloadKey] = useState(0)
   const [expenses, setExpenses] = useState<ExpensesState>({status: 'loading'})
   const [loadingMore, setLoadingMore] = useState(false)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
+  const [linkHandled, setLinkHandled] = useState(false)
+  const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const [total, setTotal] = useState<number | null>(null)
   // Bumped on every expense change, since any of them may move a sum between tags
   const [chartsReloadKey, setChartsReloadKey] = useState(0)
   const [searchParams, setSearchParams] = useSearchParams()
+  // The expense a link pointed at; consumed by the first unfiltered load, so a reload or filter change starts afresh
+  const linkedExpenseId = useRef(searchParams.get(LINKED_EXPENSE_PARAM))
   const tab = searchParams.get('tab') === 'charts' ? 'charts' : 'feed'
 
   // Refetched when a filter changes or an expense changes, not with every page
@@ -156,54 +192,71 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
     return () => clearTimeout(timeout)
   }, [searchInput])
 
-  // First page; refetched whenever a filter changes or an expense is added. Stale results are dropped.
+  const filtered = title !== '' || tag !== null || creator !== null || isDateRangeSet(dates)
+
+  const listQuery = (page: number) => expenseListQuery(page, {title, tag, creator, dates})
+
+  // First page, or the one holding the linked expense; refetched whenever a filter changes or an expense is added.
+  // Stale results are dropped.
   useEffect(() => {
     let cancelled = false
-    listExpenses(project.id, {
-      page: 0,
-      size: PAGE_SIZE,
-      title,
-      tag: tag ?? undefined,
-      createdBy: creator ?? undefined,
-      ...dateRangeQuery(dates),
+    const linkedId = filtered ? null : linkedExpenseId.current
+    const load = async () => {
+      const linkedPage = linkedId ? await findLinkedExpensePage(project.id, linkedId) : null
+      const page = await listExpenses(project.id, expenseListQuery(linkedPage ?? 0, {title, tag, creator, dates}))
+      if (cancelled) return
+      setExpenses({
+        status: 'loaded',
+        items: page.items,
+        firstPage: page.page,
+        lastPage: page.page,
+        hasNext: page.hasNext,
+        total: page.totalElements,
+      })
+      if (linkedId) {
+        linkedExpenseId.current = null
+        if (linkedPage !== null) setHighlightedId(linkedId)
+        setLinkHandled(true)
+      }
+    }
+    load().catch(() => {
+      if (!cancelled) setExpenses({status: 'error'})
     })
-      .then((page) => {
-        if (!cancelled) {
-          setExpenses({
-            status: 'loaded',
-            items: page.items,
-            page: page.page,
-            hasNext: page.hasNext,
-            total: page.totalElements,
-          })
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setExpenses({status: 'error'})
-      })
     return () => {
       cancelled = true
     }
-  }, [project.id, title, tag, creator, dates, reloadKey])
+  }, [project.id, title, tag, creator, dates, filtered, reloadKey])
+
+  // So a reload doesn't open the link again
+  useEffect(() => {
+    if (!linkHandled || !searchParams.has(LINKED_EXPENSE_PARAM)) return
+    setSearchParams(
+      (params) => {
+        params.delete(LINKED_EXPENSE_PARAM)
+        return params
+      },
+      {replace: true},
+    )
+  }, [linkHandled, searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (!highlightedId) return
+    document.getElementById(expenseElementId(highlightedId))?.scrollIntoView({block: 'center'})
+    const timeout = setTimeout(() => setHighlightedId(null), HIGHLIGHT_MS)
+    return () => clearTimeout(timeout)
+  }, [highlightedId])
 
   const loadMore = async () => {
     if (expenses.status !== 'loaded') return
     setLoadingMore(true)
     try {
-      const next = await listExpenses(project.id, {
-        page: expenses.page + 1,
-        size: PAGE_SIZE,
-        title,
-        tag: tag ?? undefined,
-        createdBy: creator ?? undefined,
-        ...dateRangeQuery(dates),
-      })
+      const next = await listExpenses(project.id, listQuery(expenses.lastPage + 1))
       setExpenses((s) =>
         s.status === 'loaded'
           ? {
               ...s,
               items: [...s.items, ...next.items],
-              page: next.page,
+              lastPage: next.page,
               hasNext: next.hasNext,
               total: next.totalElements,
             }
@@ -216,7 +269,22 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
     }
   }
 
-  const filtered = title !== '' || tag !== null || creator !== null || isDateRangeSet(dates)
+  const loadEarlier = async () => {
+    if (expenses.status !== 'loaded' || expenses.firstPage === 0) return
+    setLoadingEarlier(true)
+    try {
+      const previous = await listExpenses(project.id, listQuery(expenses.firstPage - 1))
+      setExpenses((s) =>
+        s.status === 'loaded'
+          ? {...s, items: [...previous.items, ...s.items], firstPage: previous.page, total: previous.totalElements}
+          : s,
+      )
+    } catch {
+      setExpenses({status: 'error'})
+    } finally {
+      setLoadingEarlier(false)
+    }
+  }
 
   const refreshTagsIfNew = (expense: Expense) => {
     if (expense.tag && !tags.some((name) => name.toLowerCase() === expense.tag?.toLowerCase())) onTagsChanged()
@@ -423,6 +491,16 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
 
           {expenses.status === 'loaded' && expenses.items.length > 0 && (
             <div className="flex flex-col gap-5">
+              {expenses.firstPage > 0 && (
+                <Button
+                  variant="outline"
+                  className="self-center rounded-full"
+                  disabled={loadingEarlier}
+                  onClick={() => void loadEarlier()}
+                >
+                  {loadingEarlier ? t('project.loadingExpenses') : t('project.loadEarlier')}
+                </Button>
+              )}
               <Card className="gap-0 py-0">
                 <MonthGroupedList
                   items={expenses.items}
@@ -433,6 +511,7 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
                       expense={expense}
                       author={memberName(expense.createdBy)}
                       isMine={expense.createdBy === currentUserId}
+                      highlighted={expense.id === highlightedId}
                       currency={project.currency}
                       locale={i18n.language}
                       action={
@@ -471,6 +550,7 @@ function ExpenseRow({
   expense,
   author,
   isMine,
+  highlighted = false,
   currency,
   locale,
   action,
@@ -479,6 +559,7 @@ function ExpenseRow({
   currency: Currency
   author: string
   isMine: boolean
+  highlighted?: boolean
   locale: string
   action: ReactNode
 }) {
@@ -489,7 +570,13 @@ function ExpenseRow({
     timeStyle: 'short',
   })
   return (
-    <li className="group rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-2">
+    <li
+      id={expenseElementId(expense.id)}
+      className={cn(
+        'group rounded-xl px-3 py-2.5 transition-[background-color,box-shadow] duration-700 hover:bg-surface-2',
+        highlighted && 'bg-accent ring-2 ring-ring',
+      )}
+    >
       <div className="flex items-center gap-3">
         <span
           className={cn(

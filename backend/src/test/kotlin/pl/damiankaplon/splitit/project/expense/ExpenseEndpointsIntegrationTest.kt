@@ -2,6 +2,7 @@ package pl.damiankaplon.splitit.project.expense
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -12,6 +13,7 @@ import org.springframework.test.web.servlet.put
 import pl.damiankaplon.splitit.RollbackIntegrationTest
 import pl.damiankaplon.splitit.project.internal.Project
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseRepository
+import java.util.UUID
 
 class ExpenseEndpointsIntegrationTest
     @Autowired
@@ -136,6 +138,87 @@ class ExpenseEndpointsIntegrationTest
             assertEquals(5, seen.toSet().size)
             assertEquals(listOf("E0", "E3", "E4"), seen.filter { it in setOf("E0", "E3", "E4") })
             assertEquals(setOf("E1", "E2"), seen.subList(1, 3).toSet())
+        }
+
+        private fun locatedPage(
+            projectId: UUID,
+            expenseId: UUID,
+            size: Int,
+        ): Int =
+            mockMvc
+                .get("/projects/$projectId/expenses/page") {
+                    with(asUser("alice-id"))
+                    param("expenseId", "$expenseId")
+                    param("size", "$size")
+                }.andExpect { status { isOk() } }
+                .andReturn()
+                .response.contentAsString
+                .let { Regex("\"page\":(\\d+)").find(it)!!.groupValues[1].toInt() }
+
+        private fun listedIds(
+            projectId: UUID,
+            page: Int,
+            size: Int,
+        ): List<String> =
+            mockMvc
+                .get("/projects/$projectId/expenses") {
+                    with(asUser("alice-id"))
+                    param("page", "$page")
+                    param("size", "$size")
+                }.andExpect { status { isOk() } }
+                .andReturn()
+                .response.contentAsString
+                .let { body -> Regex("\"id\":\"([^\"]+)\"").findAll(body).map { it.groupValues[1] }.toList() }
+
+        @Test
+        fun `located page of an expense lists that expense`() {
+            val project = projectWithMember("alice-id")
+            val size = 4
+            // Dates repeat so the id tie-breaker decides the position across page boundaries
+            val ids =
+                (0 until 11).map { i ->
+                    testData.createExpense(project, "alice-id", "E$i", "2026-10-0${1 + i / 3}T10:00:00Z", 1)
+                }
+
+            ids.forEach { id ->
+                val page = locatedPage(project.id, id, size)
+                assertTrue(id.toString() in listedIds(project.id, page, size), "expense $id not on located page $page")
+            }
+        }
+
+        @Test
+        fun `locating an expense of an unknown id or another project is not found`() {
+            val project = projectWithMember("alice-id")
+            val otherProject = testData.createProject("alice-id")
+            val foreignExpense = testData.createExpense(otherProject, "alice-id")
+
+            listOf(UUID.randomUUID(), foreignExpense).forEach { expenseId ->
+                mockMvc
+                    .get("/projects/${project.id}/expenses/page") {
+                        with(asUser("alice-id"))
+                        param("expenseId", "$expenseId")
+                    }.andExpect { status { isNotFound() } }
+            }
+        }
+
+        @Test
+        fun `only a member can locate an expense and the page size must be valid`() {
+            val project = projectWithMember("alice-id")
+            val expenseId = testData.createExpense(project, "alice-id")
+
+            mockMvc
+                .get("/projects/${project.id}/expenses/page") {
+                    with(asUser("stranger-id"))
+                    param("expenseId", "$expenseId")
+                }.andExpect { status { isForbidden() } }
+            listOf("0", "101").forEach { size ->
+                mockMvc
+                    .get("/projects/${project.id}/expenses/page") {
+                        with(asUser("alice-id"))
+                        param("expenseId", "$expenseId")
+                        param("size", size)
+                    }.andExpect { status { isBadRequest() } }
+            }
         }
 
         @Test

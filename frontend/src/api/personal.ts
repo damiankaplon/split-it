@@ -15,6 +15,7 @@ export interface PersonalExpense {
   currency: Currency
   tag: string | null
   tagColor: string | null
+  project: {projectId: string; projectExpenseId: string} | null
 }
 
 export interface PersonalExpenseRequest {

@@ -94,3 +94,7 @@ export interface TagSuggestion {
 
 export const suggestTags = (projectId: string, titles: string[]) =>
   apiFetch<TagSuggestion[]>(`/projects/${projectId}/tags/suggestions`, {method: 'POST', body: JSON.stringify({titles})})
+
+/** The page of the project's unfiltered, newest-first list that holds the expense, for the given page size. */
+export const locateExpensePage = (projectId: string, expenseId: string, size: number) =>
+  apiFetch<{page: number}>(`/projects/${projectId}/expenses/page?${toParams({expenseId, size})}`).then((r) => r.page)

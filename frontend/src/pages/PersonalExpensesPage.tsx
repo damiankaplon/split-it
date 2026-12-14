@@ -1,8 +1,8 @@
 import {TagBadge} from '@/components/TagBadge'
 import {type ReactNode, useEffect, useState} from 'react'
-import {AlertCircle, ChevronUp, Pencil, Plus, Search, SlidersHorizontal, Trash2} from 'lucide-react'
+import {AlertCircle, ChevronUp, FolderOpen, Pencil, Plus, Search, SlidersHorizontal, Trash2} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
-import {useSearchParams} from 'react-router'
+import {Link, useSearchParams} from 'react-router'
 import {
   getPersonalExpensesTotal,
   getPersonalTotalsByTag,
@@ -12,6 +12,7 @@ import {
   type PersonalExpense,
   type PersonalExpenseSum,
 } from '@/api/personal'
+import {listProjects} from '@/api/projects'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DeletePersonalExpenseDialog} from '@/components/DeletePersonalExpenseDialog'
 import {InfiniteScrollTrigger} from '@/components/InfiniteScrollTrigger'
@@ -64,7 +65,17 @@ export function PersonalExpensesPage() {
   const [chartsReloadKey, setChartsReloadKey] = useState(0)
   const tab = searchParams.get('tab') === 'charts' ? 'charts' : 'feed'
 
+  // Only the projects the user still belongs to; an expense from any other gets no link
+  const [projectNames, setProjectNames] = useState<ReadonlyMap<string, string>>(new Map())
+
   const reloadTags = () => listPersonalTags().then(setTags, () => undefined)
+
+  useEffect(() => {
+    listProjects().then(
+      (projects) => setProjectNames(new Map(projects.map((p) => [p.id, p.name]))),
+      () => setProjectNames(new Map()),
+    )
+  }, [])
 
   useEffect(() => {
     listPersonalTags().then(setTags, () => setTags([]))
@@ -241,7 +252,13 @@ export function PersonalExpensesPage() {
                 reloadKey={chartsReloadKey}
                 load={listPersonalExpenses}
                 renderItem={(expense) => (
-                  <PersonalExpenseRow key={expense.id} expense={expense} locale={i18n.language} actions={null} />
+                  <PersonalExpenseRow
+                    key={expense.id}
+                    expense={expense}
+                    projectNames={projectNames}
+                    locale={i18n.language}
+                    actions={null}
+                  />
                 )}
               />
             )}
@@ -331,6 +348,7 @@ export function PersonalExpensesPage() {
                     <PersonalExpenseRow
                       key={expense.id}
                       expense={expense}
+                      projectNames={projectNames}
                       locale={i18n.language}
                       actions={
                         <>
@@ -381,10 +399,12 @@ export function PersonalExpensesPage() {
 
 function PersonalExpenseRow({
   expense,
+  projectNames,
   locale,
   actions,
 }: {
   expense: PersonalExpense
+  projectNames: ReadonlyMap<string, string>
   locale: string
   actions: ReactNode
 }) {
@@ -393,14 +413,13 @@ function PersonalExpenseRow({
     dateStyle: 'medium',
     timeStyle: 'short',
   })
+  const projectName = expense.project && projectNames.get(expense.project.projectId)
   return (
     <li className="group rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-2">
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 grow flex-col gap-0.5">
           <span className="truncate text-[15px] font-medium">{expense.title}</span>
-          <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
-            <span>{date}</span>
-          </span>
+          <span className="text-[13px] text-muted-foreground">{date}</span>
         </div>
         <span className="shrink-0 font-mono text-[15px] font-medium tracking-[-0.01em] tabular-nums">
           {formatAmount(expense.amount, expense.currency, locale)}
@@ -410,7 +429,19 @@ function PersonalExpenseRow({
           {actions}
         </div>
       </div>
-      {/* Row of its own below the amount, so a long tag gets the card's full width */}
+      {/* Rows of their own below the amount, so a long project name or tag gets the card's full width */}
+      {expense.project && projectName && (
+        <div className="flex pt-1.5">
+          <Link
+            to={`/projects/${expense.project.projectId}?expense=${expense.project.projectExpenseId}`}
+            title={projectName}
+            className="inline-flex max-w-full items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent/70 hover:underline"
+          >
+            <FolderOpen className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">{projectName}</span>
+          </Link>
+        </div>
+      )}
       {expense.tag && (
         <div className="flex pt-1.5">
           <TagBadge name={expense.tag} color={expense.tagColor} />

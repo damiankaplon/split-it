@@ -140,6 +140,7 @@ const pl = {
     noExpensesHint: 'Dodaj pierwszy wydatek, aby zacząć rozliczenia.',
     noMatches: 'Żaden wydatek nie pasuje do filtrów.',
     loadMore: 'Pokaż więcej',
+    loadEarlier: 'Pokaż wcześniejsze wydatki',
     addedBy: 'Dodał(a) {{name}}',
     addedByYou: 'Dodane przez Ciebie',
     formerMember: 'Były uczestnik',

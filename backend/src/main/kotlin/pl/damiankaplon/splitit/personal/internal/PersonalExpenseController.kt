@@ -77,9 +77,13 @@ class PersonalExpenseController(
         val tag: String?,
         val tagColor: String?,
         val source: Source,
-        /** The project of the expense this is a share of; null for manual ones. */
-        val projectId: UUID?,
-    )
+        val project: Project?,
+    ) {
+        data class Project(
+            val projectId: UUID,
+            val projectExpenseId: UUID,
+        )
+    }
 
     @PostMapping("/expenses")
     @ResponseStatus(HttpStatus.CREATED)
@@ -373,6 +377,6 @@ class PersonalExpenseController(
                     is ProjectPersonalExpense -> Source.PROJECT
                     else -> error("Unknown personal expense type ${this::class}")
                 },
-            projectId = (this as? ProjectPersonalExpense)?.projectId,
+            project = (this as? ProjectPersonalExpense)?.let { PersonalExpenseResponse.Project(it.projectId, it.projectExpenseId) },
         )
 }

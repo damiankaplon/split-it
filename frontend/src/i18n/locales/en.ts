@@ -142,6 +142,7 @@ const en: Translations = {
     noExpensesHint: 'Add the first expense to start splitting.',
     noMatches: 'No expenses match these filters.',
     loadMore: 'Show more',
+    loadEarlier: 'Show earlier expenses',
     addedBy: 'Added by {{name}}',
     addedByYou: 'Added by you',
     formerMember: 'Former member',

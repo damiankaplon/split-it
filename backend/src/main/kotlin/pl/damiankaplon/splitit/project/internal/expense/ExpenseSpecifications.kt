@@ -2,6 +2,7 @@ package pl.damiankaplon.splitit.project.internal.expense
 
 import jakarta.persistence.criteria.Path
 import jakarta.persistence.criteria.Root
+import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
 import pl.damiankaplon.splitit.kernel.ExpenseData
 import java.time.Instant
@@ -32,7 +33,7 @@ object ExpenseSpecifications {
      * are matched literally.
      */
     fun titleContains(text: String) =
-        Specification<Expense> { root, _, cb ->
+        Specification { root, _, cb ->
             val escaped =
                 text
                     .lowercase()
@@ -43,13 +44,26 @@ object ExpenseSpecifications {
         }
 
     fun dateFrom(from: Instant) =
-        Specification<Expense> { root, _, cb ->
+        Specification { root, _, cb ->
             cb.greaterThanOrEqualTo(root.data().get(ExpenseData::date.name), from)
         }
 
     fun dateTo(to: Instant) =
-        Specification<Expense> { root, _, cb ->
+        Specification { root, _, cb ->
             cb.lessThanOrEqualTo(root.data().get(ExpenseData::date.name), to)
+        }
+
+    val NEWEST_FIRST: Sort = Sort.by(Sort.Order.desc("data.date"), Sort.Order.desc("id"))
+
+    /** Expenses that come before [expense] when listed in [NEWEST_FIRST] order. */
+    fun listedBefore(expense: Expense) =
+        Specification { root, _, cb ->
+            val date = root.data().get(ExpenseData::date.name)
+            val id = root.get(Expense::id.name)
+            cb.or(
+                cb.greaterThan(date, expense.data.date),
+                cb.and(cb.equal(date, expense.data.date), cb.greaterThan(id, expense.id)),
+            )
         }
 
     private fun Root<Expense>.data(): Path<ExpenseData> = get(Expense::data.name)

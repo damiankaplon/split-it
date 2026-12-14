@@ -9,7 +9,11 @@ import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import pl.damiankaplon.splitit.PLN
 import pl.damiankaplon.splitit.RollbackIntegrationTest
+import pl.damiankaplon.splitit.kernel.ExpenseData
+import pl.damiankaplon.splitit.kernel.UserId
+import java.time.Instant
 import java.util.UUID
 
 class PersonalExpenseEndpointsIntegrationTest
@@ -73,7 +77,33 @@ class PersonalExpenseEndpointsIntegrationTest
                     jsonPath("$.currency.minorUnits") { value(2) }
                     jsonPath("$.tag") { value("Food") }
                     jsonPath("$.source") { value("MANUAL") }
-                    jsonPath("$.projectId") { doesNotExist() }
+                    jsonPath("$.project") { value(null) }
+                }
+        }
+
+        @Test
+        fun `a share of a project expense points to its project and project expense`() {
+            val alice = newUser()
+            val projectId = UUID.randomUUID()
+            val projectExpenseId = UUID.randomUUID()
+            val share =
+                expenses.save(
+                    ProjectPersonalExpense(
+                        UserId(alice),
+                        projectExpenseId,
+                        projectId,
+                        ExpenseData("Dinner", Instant.parse("2026-10-03T19:30:00Z"), 5000, PLN),
+                        null,
+                    ),
+                )
+
+            mockMvc
+                .get("/personal/expenses/${share.id}") { with(asUser(alice)) }
+                .andExpect {
+                    status { isOk() }
+                    jsonPath("$.source") { value("PROJECT") }
+                    jsonPath("$.project.projectId") { value(projectId.toString()) }
+                    jsonPath("$.project.projectExpenseId") { value(projectExpenseId.toString()) }
                 }
         }
 
