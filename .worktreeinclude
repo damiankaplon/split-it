@@ -13,3 +13,4 @@ frontend/.env.local
 .idea/codeStyles/
 .idea/inspectionProfiles/
 .run/
+.idea/*.iml
