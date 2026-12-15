@@ -1,9 +1,11 @@
-import {Fragment, type ReactNode, useEffect, useState} from 'react'
+import {type ReactNode, useState} from 'react'
+import {keepPreviousData, useQuery} from '@tanstack/react-query'
 import {AlertCircle, ArrowLeft, ArrowRight, Info} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Temporal} from 'temporal-polyfill'
 import type {TagTotal} from '@/api/expenses'
 import type {Currency} from '@/api/projects'
+import type {QueryKeyPrefix} from '@/api/queryKeys'
 import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert'
 import {Card} from '@/components/ui/card'
 import {Input} from '@/components/ui/input'
@@ -15,13 +17,11 @@ export interface CurrencyTagTotal extends TagTotal {
   currency: Currency
 }
 
-type TotalsState = {status: 'loading'} | {status: 'error'} | {status: 'loaded'; totals: CurrencyTagTotal[]}
-
 interface TagTotalsChartsProps {
+  /** Extended with the charted range. */
+  queryKeyPrefix: QueryKeyPrefix
   /** Both dates are ISO (YYYY-MM-DD) and inclusive. */
   load: (from: string, to: string) => Promise<CurrencyTagTotal[]>
-  /** Bumped on every expense change, so the sums are refetched. */
-  reloadKey: number
   /** Feed date filters carried over when opening the charts; an empty bound falls back to the default. */
   initialRange?: DateRange
   /** Rendered below the charts for the selected tag and the charted range (both ISO, inclusive). */
@@ -32,8 +32,8 @@ interface TagTotalsChartsProps {
 
 /** Pie charts of the expense sums per tag in a date range, one per currency; the last month by default. */
 export function TagTotalsCharts({
+  queryKeyPrefix,
   load,
-  reloadKey,
   initialRange = EMPTY_DATE_RANGE,
   renderTagExpenses,
   onMergeTags,
@@ -43,7 +43,6 @@ export function TagTotalsCharts({
   const [from, setFrom] = useState(
     () => initialRange.from || Temporal.PlainDate.from(to).subtract({months: 1}).toString(),
   )
-  const [totals, setTotals] = useState<TotalsState>({status: 'loading'})
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   // The tag whose expenses the next picked tag takes over
   const [mergeSource, setMergeSource] = useState<string | null>(null)
@@ -51,23 +50,13 @@ export function TagTotalsCharts({
   const [mergeHintDismissed, setMergeHintDismissed] = useState(false)
   // Cleared date inputs report an empty value
   const validRange = from !== '' && to !== '' && Temporal.PlainDate.compare(from, to) <= 0
-
-  useEffect(() => {
-    if (!validRange) return
-    // The previous range's chart stays until the new sums arrive; stale results are dropped
-    let cancelled = false
-    load(from, to).then(
-      (result) => {
-        if (!cancelled) setTotals({status: 'loaded', totals: result})
-      },
-      () => {
-        if (!cancelled) setTotals({status: 'error'})
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [load, from, to, validRange, reloadKey])
+  const totals = useQuery({
+    queryKey: [...queryKeyPrefix, from, to],
+    queryFn: () => load(from, to),
+    enabled: validRange,
+    // The previous range's chart stays until the new sums arrive
+    placeholderData: keepPreviousData,
+  })
 
   const onPickMergeTag = (name: string) => {
     setMergeFailed(false)
@@ -87,8 +76,8 @@ export function TagTotalsCharts({
   }
 
   const byCurrency = new Map<string, CurrencyTagTotal[]>()
-  if (totals.status === 'loaded') {
-    for (const total of totals.totals) {
+  if (totals.isSuccess) {
+    for (const total of totals.data) {
       byCurrency.set(total.currency.code, [...(byCurrency.get(total.currency.code) ?? []), total])
     }
   }
@@ -144,16 +133,16 @@ export function TagTotalsCharts({
         </Alert>
       )}
 
-      {validRange && totals.status === 'loading' && <p className="text-muted-foreground">{t('charts.loading')}</p>}
+      {validRange && totals.isPending && <p className="text-muted-foreground">{t('charts.loading')}</p>}
 
-      {validRange && totals.status === 'error' && (
+      {validRange && totals.isError && (
         <Alert variant="destructive" className="max-w-xl">
           <AlertCircle />
           <AlertTitle>{t('charts.error')}</AlertTitle>
         </Alert>
       )}
 
-      {validRange && totals.status === 'loaded' && byCurrency.size === 0 && (
+      {validRange && totals.isSuccess && byCurrency.size === 0 && (
         <Card className="items-center px-6 py-12 text-center">
           <span className="font-medium">{t('charts.empty')}</span>
         </Card>
@@ -177,10 +166,7 @@ export function TagTotalsCharts({
           />
         ))}
 
-      {/* Keyed by tag, so a newly selected tag starts from the loading state */}
-      {validRange && selectedTag !== null && (
-        <Fragment key={selectedTag}>{renderTagExpenses?.({tag: selectedTag, from, to})}</Fragment>
-      )}
+      {validRange && selectedTag !== null && renderTagExpenses?.({tag: selectedTag, from, to})}
     </div>
   )
 }

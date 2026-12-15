@@ -1,7 +1,9 @@
-import {useEffect, useState} from 'react'
+import {useState} from 'react'
+import {useMutation, useQuery} from '@tanstack/react-query'
 import {Check, Copy, UserPlus} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
-import {createInvitation, invitationUrl, listMembers, type Project, type ProjectMember} from '@/api/projects'
+import {createInvitation, invitationUrl, listMembers, type Project} from '@/api/projects'
+import {queryKeys} from '@/api/queryKeys'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -27,23 +29,23 @@ interface InviteDialogProps {
 export function InviteDialog({project, currentUserId}: InviteDialogProps) {
   const {t} = useTranslation()
   const [open, setOpen] = useState(false)
-  const [link, setLink] = useState<LinkState>({status: 'loading'})
   const [copied, setCopied] = useState(false)
+  // A mutation rather than a query: every call mints a new single-use token.
+  const invitation = useMutation({mutationFn: () => createInvitation(project.id)})
+  const link: LinkState = invitation.isSuccess
+    ? {status: 'ready', url: invitationUrl(invitation.data)}
+    : invitation.isError
+      ? {status: 'error'}
+      : {status: 'loading'}
 
-  // Created on user action rather than in an effect: every call mints a new single-use token.
-  const generateLink = async () => {
-    setLink({status: 'loading'})
+  const generateLink = () => {
     setCopied(false)
-    try {
-      setLink({status: 'ready', url: invitationUrl(await createInvitation(project.id))})
-    } catch {
-      setLink({status: 'error'})
-    }
+    invitation.mutate()
   }
 
   const onOpenChange = (next: boolean) => {
     setOpen(next)
-    if (next) void generateLink()
+    if (next) generateLink()
   }
 
   const copy = async (url: string) => {
@@ -98,7 +100,7 @@ export function InviteDialog({project, currentUserId}: InviteDialogProps) {
               size="sm"
               className="h-8 px-2 text-[13px]"
               disabled={link.status === 'loading'}
-              onClick={() => void generateLink()}
+              onClick={generateLink}
             >
               {t('invite.newLink')}
             </Button>
@@ -121,16 +123,13 @@ export function InviteDialog({project, currentUserId}: InviteDialogProps) {
 
 function MemberList({project, currentUserId}: InviteDialogProps) {
   const {t} = useTranslation()
-  const [members, setMembers] = useState<ProjectMember[] | null>(null)
-
-  useEffect(() => {
-    listMembers(project.id).then(setMembers, () => setMembers([]))
-  }, [project.id])
+  const query = useQuery({queryKey: queryKeys.project.members(project.id), queryFn: () => listMembers(project.id)})
+  const members = query.isError ? [] : query.data
 
   return (
     <div className="flex flex-col gap-2.5 border-t pt-4">
       <h3 className="font-medium">{t('invite.members')}</h3>
-      {members === null ? (
+      {members === undefined ? (
         <p className="text-muted-foreground">{t('invite.loadingMembers')}</p>
       ) : (
         <ul className="flex flex-col gap-2.5">

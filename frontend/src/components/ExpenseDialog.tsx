@@ -1,7 +1,9 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
+import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
-import {createExpense, type Expense, suggestTags, updateExpense} from '@/api/expenses'
+import {createExpense, type Expense, type ExpenseRequest, updateExpense} from '@/api/expenses'
+import {invalidateProjectExpenses} from '@/api/invalidate'
 import type {Currency} from '@/api/projects'
 import {Button} from '@/components/ui/button'
 import {
@@ -18,7 +20,7 @@ import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
 import {inputValueToInstant, instantToInputValue, nowInputValue} from '@/lib/instants'
 import {decimalSeparator, fitsInMinorUnits, toMinorUnits, zeroAmount} from '@/lib/money'
-import {useSuggestedTag} from '@/lib/tagSuggestion'
+import {projectTagSuggester, useSuggestedTag} from '@/lib/tagSuggestion'
 import {cn} from '@/lib/utils'
 
 interface ExpenseDialogProps {
@@ -30,21 +32,29 @@ interface ExpenseDialogProps {
   expense?: Expense
   /** Element that opens the dialog. */
   trigger: ReactNode
-  onSaved: (expense: Expense) => void
 }
 
-export function ExpenseDialog({projectId, currency, tags, expense, trigger, onSaved}: ExpenseDialogProps) {
+export function ExpenseDialog({projectId, currency, tags, expense, trigger}: ExpenseDialogProps) {
   const {t, i18n} = useTranslation()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState<number | undefined>()
   const [date, setDate] = useState('')
   const [typedTag, setTypedTag] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: (request: ExpenseRequest) =>
+      expense ? updateExpense(projectId, expense.id, request) : createExpense(projectId, request),
+    onSuccess: () => {
+      void invalidateProjectExpenses(queryClient, projectId)
+      setOpen(false)
+    },
+  })
 
   const editing = expense !== undefined
-  const suggestedTag = useSuggestedTag(title, editing ? null : (titles) => suggestTags(projectId, titles))
+  const submitting = save.isPending
+  const error = save.isError ? (editing ? t('expenseDialog.editError') : t('expenseDialog.addError')) : null
+  const suggestedTag = useSuggestedTag(title, editing ? null : projectTagSuggester(projectId))
   const tag = typedTag ?? suggestedTag?.name ?? ''
   const tagIsSuggested = typedTag === null && suggestedTag !== null
   const amountInMinorUnits = amount === undefined ? 0 : toMinorUnits(amount, currency)
@@ -57,35 +67,25 @@ export function ExpenseDialog({projectId, currency, tags, expense, trigger, onSa
       setAmount(expense && expense.amount / 10 ** currency.minorUnits)
       setDate(expense ? instantToInputValue(expense.date) : nowInputValue())
       setTypedTag(expense?.tag ?? null)
-      setError(null)
+      save.reset()
     }
   }
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
-    setError(null)
-    const request = {
+    save.mutate({
       title: title.trim(),
       amount: amountInMinorUnits,
       date: inputValueToInstant(date),
       tag: tag.trim() || undefined,
-    }
-    try {
-      onSaved(editing ? await updateExpense(projectId, expense.id, request) : await createExpense(projectId, request))
-      setOpen(false)
-    } catch {
-      setError(editing ? t('expenseDialog.editError') : t('expenseDialog.addError'))
-    } finally {
-      setSubmitting(false)
-    }
+    })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="gap-5 sm:max-w-[480px]">
-        <form onSubmit={(e) => void onSubmit(e)} className="contents">
+        <form onSubmit={onSubmit} className="contents">
           <DialogHeader className="gap-1.5">
             <DialogTitle>{editing ? t('expenseDialog.editTitle') : t('expenseDialog.addTitle')}</DialogTitle>
             <DialogDescription>{t('expenseDialog.description')}</DialogDescription>

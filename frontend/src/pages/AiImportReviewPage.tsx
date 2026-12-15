@@ -1,10 +1,12 @@
-import {useEffect, useState} from 'react'
+import {useQueries, useQuery, useQueryClient} from '@tanstack/react-query'
 import {AlertCircle, Loader2} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {matchPath, Navigate, useLocation, useNavigate} from 'react-router'
-import {createExpense, listTags, suggestTags} from '@/api/expenses'
-import {createPersonalExpense, listPersonalTags, suggestPersonalTags} from '@/api/personal'
+import {createExpense, listTags} from '@/api/expenses'
+import {createPersonalExpense, listPersonalTags} from '@/api/personal'
+import {invalidatePersonalExpenses, invalidateProjectExpenses} from '@/api/invalidate'
 import {listProjects} from '@/api/projects'
+import {queryKeys} from '@/api/queryKeys'
 import {AiImportLayout} from '@/components/AiImportLayout'
 import {Alert, AlertTitle} from '@/components/ui/alert'
 import {Card} from '@/components/ui/card'
@@ -18,20 +20,16 @@ import {
   tagOf,
 } from '@/lib/aiImport'
 import {inputValueToInstant} from '@/lib/instants'
+import {PERSONAL_TAG_SUGGESTER, projectTagSuggester} from '@/lib/tagSuggestion'
 import {AiImportPage} from '@/pages/AiImportPage'
 
-interface Destinations {
-  all: Destination[]
-  tagNames: Record<string, string[]>
-}
+const destinationTagSuggester = (destination: Destination) =>
+  destination.kind === 'personal' ? PERSONAL_TAG_SUGGESTER : projectTagSuggester(destination.project.id)
 
-const suggestDestinationTags = (destination: Destination) =>
+const destinationTagsQuery = (destination: Destination) =>
   destination.kind === 'personal'
-    ? suggestPersonalTags
-    : (titles: string[]) => suggestTags(destination.project.id, titles)
-
-const listDestinationTags = (destination: Destination) =>
-  destination.kind === 'personal' ? listPersonalTags() : listTags(destination.project.id)
+    ? {queryKey: queryKeys.personal.tags, queryFn: listPersonalTags}
+    : {queryKey: queryKeys.project.tags(destination.project.id), queryFn: () => listTags(destination.project.id)}
 
 export function AiImportReviewPage() {
   const {state, key} = useLocation() as {state: Partial<AiImportReviewState> | null; key: string}
@@ -46,33 +44,18 @@ export function AiImportReviewPage() {
 function AiImportReview({files, originPath}: {files: RecognizedFile[]; originPath: string}) {
   const {t} = useTranslation()
   const navigate = useNavigate()
-  const [destinations, setDestinations] = useState<Destinations | undefined>(undefined)
-  const [loadFailed, setLoadFailed] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    const load = async () => {
-      const projects = await listProjects()
-      const all: Destination[] = [PERSONAL, ...projects.map((project) => ({kind: 'project' as const, project}))]
-      const names = await Promise.all(all.map((destination) => listDestinationTags(destination).catch(() => [])))
-      return {all, tagNames: Object.fromEntries(all.map((destination, i) => [destinationKey(destination), names[i]]))}
-    }
-    load().then(
-      (loaded) => {
-        if (!cancelled) setDestinations(loaded)
-      },
-      () => {
-        if (!cancelled) setLoadFailed(true)
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const queryClient = useQueryClient()
+  const projects = useQuery({queryKey: queryKeys.projectList, queryFn: listProjects})
+  const destinations: Destination[] = projects.data
+    ? [PERSONAL, ...projects.data.map((project) => ({kind: 'project' as const, project}))]
+    : []
+  const tagLists = useQueries({queries: destinations.map(destinationTagsQuery)})
+  // A destination whose tags failed to load just offers none
+  const tagNames = new Map(destinations.map((destination, i) => [destinationKey(destination), tagLists[i].data ?? []]))
 
   const backLabel = t('aiImport.back')
 
-  if (loadFailed) {
+  if (projects.isError) {
     return (
       <AiImportLayout backTo={originPath} backLabel={backLabel}>
         <Alert variant="destructive" className="max-w-xl">
@@ -83,7 +66,7 @@ function AiImportReview({files, originPath}: {files: RecognizedFile[]; originPat
     )
   }
 
-  if (destinations === undefined) {
+  if (projects.isPending || tagLists.some((tags) => tags.isPending)) {
     return (
       <AiImportLayout backTo={originPath} backLabel={backLabel}>
         <Card className="items-center px-6 py-16" role="status" aria-label={t('aiImport.title')}>
@@ -95,7 +78,7 @@ function AiImportReview({files, originPath}: {files: RecognizedFile[]; originPat
 
   const originProjectId = matchPath({path: '/projects/:projectId', end: false}, originPath)?.params.projectId
   const defaultDestination =
-    destinations.all.find((destination) => destinationKey(destination) === originProjectId) ?? PERSONAL
+    destinations.find((destination) => destinationKey(destination) === originProjectId) ?? PERSONAL
 
   const addExpense = async (draft: DraftExpense) => {
     const expense = {
@@ -104,20 +87,23 @@ function AiImportReview({files, originPath}: {files: RecognizedFile[]; originPat
       amount: draft.amountInMinorUnits ?? 0,
       tag: tagOf(draft).trim() || undefined,
     }
-    if (draft.destination.kind === 'project') await createExpense(draft.destination.project.id, expense)
-    else await createPersonalExpense({...expense, currency: draft.currency.code})
+    if (draft.destination.kind === 'project') {
+      await createExpense(draft.destination.project.id, expense)
+      void invalidateProjectExpenses(queryClient, draft.destination.project.id)
+    } else {
+      await createPersonalExpense({...expense, currency: draft.currency.code})
+      void invalidatePersonalExpenses(queryClient)
+    }
   }
 
   return (
     <AiImportLayout backTo={originPath} backLabel={backLabel} subtitle={t('aiImport.subtitle')}>
       <AiImportPage
-        destinations={destinations.all}
+        destinations={destinations}
         defaultDestination={defaultDestination}
         files={files}
-        tags={(destination) =>
-          (destinations.tagNames[destinationKey(destination)] ?? []).map((name) => ({name, color: null}))
-        }
-        suggestTags={suggestDestinationTags}
+        tags={(destination) => (tagNames.get(destinationKey(destination)) ?? []).map((name) => ({name, color: null}))}
+        tagSuggesterOf={destinationTagSuggester}
         onConfirm={addExpense}
         onDone={() => void navigate(originPath)}
       />

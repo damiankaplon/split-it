@@ -1,34 +1,18 @@
-import {useEffect, useState} from 'react'
+import {useQuery} from '@tanstack/react-query'
 import {AlertCircle} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Link} from 'react-router'
-import {listProjects, type Project} from '@/api/projects'
+import {listProjects} from '@/api/projects'
+import {queryKeys} from '@/api/queryKeys'
 import {InviteDialog} from '@/components/InviteDialog'
 import {NewProjectDialog} from '@/components/NewProjectDialog'
 import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert'
 import {Card} from '@/components/ui/card'
 import {cn} from '@/lib/utils'
 
-type ProjectsState =
-  | {status: 'loading'}
-  | {status: 'error'; message: string}
-  | {
-      status: 'loaded'
-      projects: Project[]
-    }
-
 export function ProjectsPage({currentUserId}: {currentUserId: string}) {
   const {t} = useTranslation()
-  const [state, setState] = useState<ProjectsState>({status: 'loading'})
-
-  useEffect(() => {
-    listProjects()
-      .then((projects) => setState({status: 'loaded', projects}))
-      .catch((e: unknown) => setState({status: 'error', message: e instanceof Error ? e.message : String(e)}))
-  }, [])
-
-  const onCreated = (project: Project) =>
-    setState((s) => (s.status === 'loaded' ? {status: 'loaded', projects: [...s.projects, project]} : s))
+  const projects = useQuery({queryKey: queryKeys.projectList, queryFn: listProjects})
 
   return (
     <main className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 pt-7 pb-12">
@@ -37,26 +21,26 @@ export function ProjectsPage({currentUserId}: {currentUserId: string}) {
           <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.025em]">{t('projects.title')}</h1>
           <p className="text-muted-foreground">{t('projects.subtitle')}</p>
         </div>
-        <NewProjectDialog onCreated={onCreated} />
+        <NewProjectDialog />
       </div>
 
-      {state.status === 'loading' && <p className="text-muted-foreground">{t('projects.loading')}</p>}
+      {projects.isPending && <p className="text-muted-foreground">{t('projects.loading')}</p>}
 
-      {state.status === 'error' && (
+      {projects.isError && (
         <Alert variant="destructive" className="max-w-xl">
           <AlertCircle />
           <AlertTitle>{t('projects.loadError')}</AlertTitle>
-          <AlertDescription>{state.message}</AlertDescription>
+          <AlertDescription>{projects.error.message}</AlertDescription>
         </Alert>
       )}
 
-      {state.status === 'loaded' && state.projects.length === 0 && (
+      {projects.isSuccess && projects.data.length === 0 && (
         <p className="text-muted-foreground">{t('projects.empty')}</p>
       )}
 
-      {state.status === 'loaded' && state.projects.length > 0 && (
+      {projects.isSuccess && projects.data.length > 0 && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-4">
-          {state.projects.map((project) => {
+          {projects.data.map((project) => {
             const isOwner = project.ownerId === currentUserId
             return (
               <Card

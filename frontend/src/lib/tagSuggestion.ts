@@ -1,35 +1,42 @@
-import {useEffect, useEffectEvent, useState} from 'react'
-import type {SuggestedTag, TagSuggestion} from '@/api/expenses'
+import {keepPreviousData, skipToken, useQuery} from '@tanstack/react-query'
+import {type SuggestedTag, suggestTags, type TagSuggestion} from '@/api/expenses'
+import {suggestPersonalTags} from '@/api/personal'
+import {type QueryKeyPrefix, queryKeys} from '@/api/queryKeys'
+import {useDebouncedValue} from '@/lib/useDebouncedValue'
 
-export type SuggestTags = (titles: string[]) => Promise<TagSuggestion[]>
+/** Asks which of the existing tags fits each title, among one project's tags or the personal ones. */
+export interface TagSuggester {
+  /** Where the tags live; suggestions are cached under it. */
+  queryKey: QueryKeyPrefix
+  suggest: (titles: string[]) => Promise<TagSuggestion[]>
+}
+
+export const projectTagSuggester = (projectId: string): TagSuggester => ({
+  queryKey: queryKeys.project.all(projectId),
+  suggest: (titles) => suggestTags(projectId, titles),
+})
+
+export const PERSONAL_TAG_SUGGESTER: TagSuggester = {
+  queryKey: queryKeys.personal.all,
+  suggest: suggestPersonalTags,
+}
 
 const MIN_TITLE_LENGTH = 3
 const TYPING_PAUSE_MS = 300
 
-export function useSuggestedTag(title: string, suggestTags: SuggestTags | null): SuggestedTag | null {
-  const query = title.trim()
-  const asking = suggestTags !== null && query.length >= MIN_TITLE_LENGTH
-  const [answer, setAnswer] = useState<TagSuggestion | null>(null)
-  const suggestTag = useEffectEvent(async (title: string) => (await suggestTags?.([title]))?.[0] ?? null)
+export function useSuggestedTag(title: string, suggester: TagSuggester | null): SuggestedTag | null {
+  const typed = title.trim()
+  const asked = useDebouncedValue(typed, TYPING_PAUSE_MS)
+  const {data: answer} = useQuery({
+    queryKey: [...(suggester?.queryKey ?? []), 'tagSuggestion', asked],
+    queryFn:
+      suggester !== null && asked.length >= MIN_TITLE_LENGTH
+        ? async () => (await suggester.suggest([asked]))[0] ?? null
+        : skipToken,
+    placeholderData: keepPreviousData,
+  })
 
-  useEffect(() => {
-    if (!asking) return
-    let cancelled = false
-    const timeout = setTimeout(() => {
-      suggestTag(query).then(
-        (suggestion) => {
-          if (!cancelled) setAnswer(suggestion)
-        },
-        () => undefined,
-      )
-    }, TYPING_PAUSE_MS)
-    return () => {
-      cancelled = true
-      clearTimeout(timeout)
-    }
-  }, [query, asking])
-
-  if (!asking || answer === null) return null
-  const answeredTitleStillBeingTyped = query.startsWith(answer.title) || answer.title.startsWith(query)
+  if (suggester === null || typed.length < MIN_TITLE_LENGTH || !answer) return null
+  const answeredTitleStillBeingTyped = typed.startsWith(answer.title) || answer.title.startsWith(typed)
   return answeredTitleStillBeingTyped ? answer.tag : null
 }

@@ -15,19 +15,19 @@ import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
 import type {DraftExpense} from '@/lib/aiImport'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, toMinorUnits, zeroAmount} from '@/lib/money'
-import {type SuggestTags, useSuggestedTag} from '@/lib/tagSuggestion'
+import {type TagSuggester, useSuggestedTag} from '@/lib/tagSuggestion'
 import {cn} from '@/lib/utils'
 
 interface DraftExpenseDialogProps {
   draft: DraftExpense
   currencies: string[]
   tags: string[]
-  suggestTags: SuggestTags
+  tagSuggester: TagSuggester
   trigger: ReactNode
   onSaved: (draft: DraftExpense) => void
 }
 
-export function DraftExpenseDialog({draft, currencies, tags, suggestTags, trigger, onSaved}: DraftExpenseDialogProps) {
+export function DraftExpenseDialog({draft, currencies, tags, tagSuggester, trigger, onSaved}: DraftExpenseDialogProps) {
   const {t, i18n} = useTranslation()
   const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
@@ -38,7 +38,7 @@ export function DraftExpenseDialog({draft, currencies, tags, suggestTags, trigge
   const [typedTag, setTypedTag] = useState<string | null>(null)
 
   const titleChanged = title.trim() !== draft.title.trim()
-  const suggestedForChangedTitle = useSuggestedTag(title, titleChanged ? suggestTags : null)
+  const suggestedForChangedTitle = useSuggestedTag(title, titleChanged ? tagSuggester : null)
   const suggestedTag = titleChanged ? suggestedForChangedTitle : draft.suggestedTag
   const tag = typedTag ?? suggestedTag?.name ?? ''
   const tagIsSuggested = typedTag === null && suggestedTag !== null

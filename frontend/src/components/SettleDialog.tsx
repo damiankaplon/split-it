@@ -1,9 +1,11 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
+import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
 import {ApiError} from '@/api/client'
 import {type Debt, requestSettlement} from '@/api/debts'
 import type {Currency} from '@/api/projects'
+import {queryKeys} from '@/api/queryKeys'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -27,17 +29,33 @@ interface SettleDialogProps {
   creditorName: string
   /** Element that opens the dialog. */
   trigger: ReactNode
-  /** Called after the request was sent, or when the debts must be reloaded because they changed. */
-  onChanged: () => void
 }
 
+const alreadyPending = (e: Error) => e instanceof ApiError && e.status === 409
+
 /** The debtor declares a payment; the creditor has to confirm it before the debt goes down. */
-export function SettleDialog({projectId, currency, debt, creditorName, trigger, onChanged}: SettleDialogProps) {
+export function SettleDialog({projectId, currency, debt, creditorName, trigger}: SettleDialogProps) {
   const {t, i18n} = useTranslation()
+  const queryClient = useQueryClient()
+  const reloadDebts = () => void queryClient.invalidateQueries({queryKey: queryKeys.project.debts(projectId)})
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState<number | undefined>()
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const request = useMutation({
+    mutationFn: (amountToConfirm: number) => requestSettlement(projectId, debt.creditorId, amountToConfirm),
+    onSuccess: () => {
+      reloadDebts()
+      setOpen(false)
+    },
+    onError: (e) => {
+      if (alreadyPending(e)) reloadDebts()
+    },
+  })
+  const submitting = request.isPending
+  const error = request.isError
+    ? alreadyPending(request.error)
+      ? t('settle.pendingError', {name: creditorName})
+      : t('settle.error')
+    : null
 
   const amountInMinorUnits = amount === undefined ? 0 : toMinorUnits(amount, currency)
   const tooMuch = amountInMinorUnits > debt.amount
@@ -49,35 +67,20 @@ export function SettleDialog({projectId, currency, debt, creditorName, trigger, 
     if (next) {
       // Paying everything back is the common case
       setAmount(debt.amount / 10 ** currency.minorUnits)
-      setError(null)
+      request.reset()
     }
   }
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
-    setError(null)
-    try {
-      await requestSettlement(projectId, debt.creditorId, amountInMinorUnits)
-      onChanged()
-      setOpen(false)
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        setError(t('settle.pendingError', {name: creditorName}))
-        onChanged()
-      } else {
-        setError(t('settle.error'))
-      }
-    } finally {
-      setSubmitting(false)
-    }
+    request.mutate(amountInMinorUnits)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="gap-5 sm:max-w-[420px]">
-        <form onSubmit={(e) => void onSubmit(e)} className="contents">
+        <form onSubmit={onSubmit} className="contents">
           <DialogHeader className="gap-1.5">
             <DialogTitle>{t('settle.title', {name: creditorName})}</DialogTitle>
             <DialogDescription>{t('settle.description', {name: creditorName, amount: fullAmount})}</DialogDescription>

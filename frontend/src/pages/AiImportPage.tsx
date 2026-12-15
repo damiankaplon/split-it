@@ -19,7 +19,7 @@ import {
   tagOf,
 } from '@/lib/aiImport'
 import {currencyOf, formatAmount, toMinorUnits} from '@/lib/money'
-import type {SuggestTags} from '@/lib/tagSuggestion'
+import type {TagSuggester} from '@/lib/tagSuggestion'
 import {cn} from '@/lib/utils'
 
 const DEFAULT_PERSONAL_CURRENCY = 'PLN'
@@ -59,7 +59,7 @@ export function AiImportPage({
   defaultDestination,
   files,
   tags,
-  suggestTags,
+  tagSuggesterOf,
   onConfirm,
   onDone,
 }: {
@@ -67,7 +67,7 @@ export function AiImportPage({
   defaultDestination: Destination
   files: RecognizedFile[]
   tags: (destination: Destination) => Tag[]
-  suggestTags: (destination: Destination) => SuggestTags
+  tagSuggesterOf: (destination: Destination) => TagSuggester
   /** Adds one expense to its destination; a rejected one stays on the list */
   onConfirm: (expense: DraftExpense) => Promise<void>
   /** Called once every expense has been added */
@@ -96,18 +96,20 @@ export function AiImportPage({
       const ofDestination = titled.filter((draft) => destinationKey(draft.destination) === key)
       for (let start = 0; start < ofDestination.length; start += MAX_SUGGESTED_TITLES) {
         const batch = ofDestination.slice(start, start + MAX_SUGGESTED_TITLES)
-        suggestTags(destination)(batch.map((draft) => draft.title)).then(
-          (suggestions) =>
-            setDrafts((all) =>
-              all.map((draft) => {
-                const index = batch.findIndex((asked) => asked.key === draft.key)
-                const stillAsAsked =
-                  index >= 0 && draft.title === batch[index].title && destinationKey(draft.destination) === key
-                return stillAsAsked ? {...draft, suggestedTag: suggestions[index]?.tag ?? null} : draft
-              }),
-            ),
-          () => undefined,
-        )
+        tagSuggesterOf(destination)
+          .suggest(batch.map((draft) => draft.title))
+          .then(
+            (suggestions) =>
+              setDrafts((all) =>
+                all.map((draft) => {
+                  const index = batch.findIndex((asked) => asked.key === draft.key)
+                  const stillAsAsked =
+                    index >= 0 && draft.title === batch[index].title && destinationKey(draft.destination) === key
+                  return stillAsAsked ? {...draft, suggestedTag: suggestions[index]?.tag ?? null} : draft
+                }),
+              ),
+            () => undefined,
+          )
       }
     }
   }
@@ -173,7 +175,7 @@ export function AiImportPage({
                   destinations={destinations}
                   currencies={[...new Set([...projectCurrencies, draft.recognizedCurrency.code])].sort()}
                   tags={tags(draft.destination)}
-                  suggestTags={suggestTags(draft.destination)}
+                  tagSuggester={tagSuggesterOf(draft.destination)}
                   locale={i18n.language}
                   disabled={confirming}
                   onChange={(updated) => setDrafts((all) => all.map((d) => (d.key === updated.key ? updated : d)))}
@@ -235,7 +237,7 @@ function DraftRow({
   destinations,
   currencies,
   tags,
-  suggestTags,
+  tagSuggester,
   locale,
   disabled,
   onChange,
@@ -246,7 +248,7 @@ function DraftRow({
   destinations: Destination[]
   currencies: string[]
   tags: Tag[]
-  suggestTags: SuggestTags
+  tagSuggester: TagSuggester
   locale: string
   disabled: boolean
   onChange: (draft: DraftExpense) => void
@@ -290,7 +292,7 @@ function DraftRow({
           draft={draft}
           currencies={currencies}
           tags={tags.map(({name}) => name)}
-          suggestTags={suggestTags}
+          tagSuggester={tagSuggester}
           onSaved={onChange}
           trigger={
             <Button

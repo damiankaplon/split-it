@@ -1,7 +1,14 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
+import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
-import {createPersonalExpense, type PersonalExpense, suggestPersonalTags, updatePersonalExpense} from '@/api/personal'
+import {invalidatePersonalExpenses} from '@/api/invalidate'
+import {
+  createPersonalExpense,
+  type PersonalExpense,
+  type PersonalExpenseRequest,
+  updatePersonalExpense,
+} from '@/api/personal'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -17,7 +24,7 @@ import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
 import {inputValueToInstant, instantToInputValue, nowInputValue} from '@/lib/instants'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, PROJECT_CURRENCIES, toMinorUnits, zeroAmount} from '@/lib/money'
-import {useSuggestedTag} from '@/lib/tagSuggestion'
+import {PERSONAL_TAG_SUGGESTER, useSuggestedTag} from '@/lib/tagSuggestion'
 import {cn} from '@/lib/utils'
 
 interface PersonalExpenseDialogProps {
@@ -29,11 +36,18 @@ interface PersonalExpenseDialogProps {
   expense?: PersonalExpense
   /** Element that opens the dialog. */
   trigger: ReactNode
-  onSaved: (expense: PersonalExpense) => void
+  onCreated?: (expense: PersonalExpense) => void
 }
 
-export function PersonalExpenseDialog({defaultCurrency, tags, expense, trigger, onSaved}: PersonalExpenseDialogProps) {
+export function PersonalExpenseDialog({
+  defaultCurrency,
+  tags,
+  expense,
+  trigger,
+  onCreated,
+}: PersonalExpenseDialogProps) {
   const {t, i18n} = useTranslation()
+  const queryClient = useQueryClient()
   const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
@@ -41,11 +55,24 @@ export function PersonalExpenseDialog({defaultCurrency, tags, expense, trigger, 
   const [currencyCode, setCurrencyCode] = useState(defaultCurrency)
   const [date, setDate] = useState('')
   const [typedTag, setTypedTag] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: (request: PersonalExpenseRequest) =>
+      expense ? updatePersonalExpense(expense.id, request) : createPersonalExpense(request),
+    onSuccess: (saved) => {
+      void invalidatePersonalExpenses(queryClient)
+      if (!expense) onCreated?.(saved)
+      setOpen(false)
+    },
+  })
 
   const editing = expense !== undefined
-  const suggestedTag = useSuggestedTag(title, editing ? null : suggestPersonalTags)
+  const submitting = save.isPending
+  const error = save.isError
+    ? editing
+      ? t('personalExpenseDialog.editError')
+      : t('personalExpenseDialog.addError')
+    : null
+  const suggestedTag = useSuggestedTag(title, editing ? null : PERSONAL_TAG_SUGGESTER)
   const tag = typedTag ?? suggestedTag?.name ?? ''
   const tagIsSuggested = typedTag === null && suggestedTag !== null
   const currency = currencyOf(currencyCode)
@@ -69,36 +96,26 @@ export function PersonalExpenseDialog({defaultCurrency, tags, expense, trigger, 
       setCurrencyCode(expense?.currency.code ?? defaultCurrency)
       setDate(expense ? instantToInputValue(expense.date) : nowInputValue())
       setTypedTag(expense?.tag ?? null)
-      setError(null)
+      save.reset()
     }
   }
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
-    setError(null)
-    const request = {
+    save.mutate({
       title: title.trim(),
       amount: amountInMinorUnits,
       currency: currencyCode,
       date: inputValueToInstant(date),
       tag: tag.trim() || undefined,
-    }
-    try {
-      onSaved(editing ? await updatePersonalExpense(expense.id, request) : await createPersonalExpense(request))
-      setOpen(false)
-    } catch {
-      setError(editing ? t('personalExpenseDialog.editError') : t('personalExpenseDialog.addError'))
-    } finally {
-      setSubmitting(false)
-    }
+    })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="gap-5 sm:max-w-[480px]">
-        <form onSubmit={(e) => void onSubmit(e)} className="contents">
+        <form onSubmit={onSubmit} className="contents">
           <DialogHeader className="gap-1.5">
             <DialogTitle>
               {editing ? t('personalExpenseDialog.editTitle') : t('personalExpenseDialog.addTitle')}

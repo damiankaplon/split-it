@@ -1,9 +1,12 @@
 import {TagBadge} from '@/components/TagBadge'
-import {type ReactNode, useEffect, useRef, useState} from 'react'
+import {type ReactNode, useEffect, useState} from 'react'
+import {hashKey, keepPreviousData, skipToken, useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
 import {AlertCircle, ArrowLeft, ChevronUp, Pencil, Plus, Search, SlidersHorizontal} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Link, useParams, useSearchParams} from 'react-router'
 import {ApiError} from '@/api/client'
+import {invalidateProjectExpenses} from '@/api/invalidate'
+import {type ExpenseFilters, queryKeys} from '@/api/queryKeys'
 import {
   type Expense,
   getExpensesTotal,
@@ -29,6 +32,7 @@ import {Input} from '@/components/ui/input'
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs'
 import {initials} from '@/lib/initials'
 import {type DateRange, dateRangeQuery, EMPTY_DATE_RANGE, isDateRangeSet} from '@/lib/dateRange'
+import {useDebouncedValue} from '@/lib/useDebouncedValue'
 import {formatInstant} from '@/lib/instants'
 import {formatAmount} from '@/lib/money'
 import {cn} from '@/lib/utils'
@@ -40,12 +44,7 @@ const LINKED_EXPENSE_PARAM = 'expense'
 
 const expenseElementId = (expenseId: string) => `expense-${expenseId}`
 
-const expenseListQuery = (
-  page: number,
-  filters: {title: string; tag: string | null; creator: string | null; dates: DateRange},
-) => ({
-  page,
-  size: PAGE_SIZE,
+const expenseFilterQuery = (filters: ExpenseFilters) => ({
   title: filters.title,
   tag: filters.tag ?? undefined,
   createdBy: filters.creator ?? undefined,
@@ -59,15 +58,16 @@ const findLinkedExpensePage = (projectId: string, expenseId: string) =>
     throw e
   })
 
-type ProjectState =
-  | {status: 'loading'}
-  | {status: 'error'; message: string | null}
-  | {status: 'loaded'; project: Project; members: ProjectMember[]}
+/**
+ * Page the feed starts at. A link to an expense opens the page holding it: first it is located, then that page
+ * loads and the expense is highlighted. Changing the filters starts again from the top.
+ */
+type FeedStart =
+  | {stage: 'locatingLinked'; expenseId: string}
+  | {stage: 'loadingLinked'; page: number; highlight: string | null}
+  | {stage: 'loaded'; page: number}
 
-type ExpensesState =
-  | {status: 'loading'}
-  | {status: 'error'}
-  | {status: 'loaded'; items: Expense[]; firstPage: number; lastPage: number; hasNext: boolean; total: number}
+const TOP: FeedStart = {stage: 'loaded', page: 0}
 
 // Forbidden and not-found both mean the user can't see this project; other failures show the raw error.
 const errorMessage = (e: unknown) =>
@@ -76,21 +76,18 @@ const errorMessage = (e: unknown) =>
 export function ProjectPage({currentUserId}: {currentUserId: string}) {
   const {t} = useTranslation()
   const {projectId = ''} = useParams()
-  const [project, setProject] = useState<ProjectState>({status: 'loading'})
-  const [tags, setTags] = useState<string[]>([])
+  // There is no single-project endpoint; the list holds only projects the user belongs to.
+  const project = useQuery({
+    queryKey: queryKeys.projectList,
+    queryFn: listProjects,
+    select: (projects) => projects.find((p) => p.id === projectId) ?? null,
+  })
+  const members = useQuery({queryKey: queryKeys.project.members(projectId), queryFn: () => listMembers(projectId)})
+  const tags = useQuery({queryKey: queryKeys.project.tags(projectId), queryFn: () => listTags(projectId)})
+  const initialLoadError =
+    (project.isLoadingError ? project.error : null) ?? (members.isLoadingError ? members.error : null)
 
-  useEffect(() => {
-    // There is no single-project endpoint; the list holds only projects the user belongs to.
-    Promise.all([listProjects(), listMembers(projectId)])
-      .then(([projects, members]) => {
-        const found = projects.find((p) => p.id === projectId)
-        setProject(found ? {status: 'loaded', project: found, members} : {status: 'error', message: null})
-      })
-      .catch((e: unknown) => setProject({status: 'error', message: errorMessage(e)}))
-    listTags(projectId).then(setTags, () => setTags([]))
-  }, [projectId])
-
-  if (project.status === 'loading') {
+  if (initialLoadError === null && (project.isPending || members.isPending)) {
     return (
       <PageShell>
         <p className="text-muted-foreground">{t('project.loading')}</p>
@@ -98,13 +95,15 @@ export function ProjectPage({currentUserId}: {currentUserId: string}) {
     )
   }
 
-  if (project.status === 'error') {
+  if (initialLoadError !== null || !project.data || !members.data) {
     return (
       <PageShell>
         <Alert variant="destructive" className="max-w-xl">
           <AlertCircle />
           <AlertTitle>{t('project.loadError')}</AlertTitle>
-          <AlertDescription>{project.message ?? t('project.notFound')}</AlertDescription>
+          <AlertDescription>
+            {(initialLoadError && errorMessage(initialLoadError)) ?? t('project.notFound')}
+          </AlertDescription>
         </Alert>
       </PageShell>
     )
@@ -112,11 +111,10 @@ export function ProjectPage({currentUserId}: {currentUserId: string}) {
 
   return (
     <ProjectExpenses
-      project={project.project}
-      members={project.members}
+      project={project.data}
+      members={members.data}
       currentUserId={currentUserId}
-      tags={tags}
-      onTagsChanged={() => listTags(projectId).then(setTags, () => undefined)}
+      tags={tags.data ?? []}
     />
   )
 }
@@ -139,97 +137,70 @@ interface ProjectExpensesProps {
   members: ProjectMember[]
   currentUserId: string
   tags: string[]
-  onTagsChanged: () => void
 }
 
-function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}: ProjectExpensesProps) {
+function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpensesProps) {
   const {t, i18n} = useTranslation()
+  const queryClient = useQueryClient()
   const [searchInput, setSearchInput] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [title, setTitle] = useState('')
+  const title = useDebouncedValue(searchInput, SEARCH_DEBOUNCE_MS).trim()
   const [tag, setTag] = useState<string | null>(null)
   const [creator, setCreator] = useState<string | null>(null)
   const [dates, setDates] = useState<DateRange>(EMPTY_DATE_RANGE)
-  const [reloadKey, setReloadKey] = useState(0)
-  // Bumped on every expense change, since any amount change recalculates the debts
-  const [debtsReloadKey, setDebtsReloadKey] = useState(0)
-  const [expenses, setExpenses] = useState<ExpensesState>({status: 'loading'})
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [loadingEarlier, setLoadingEarlier] = useState(false)
-  const [linkHandled, setLinkHandled] = useState(false)
+  const filters: ExpenseFilters = {title, tag, creator, dates}
+  const filtered = title !== '' || tag !== null || creator !== null || isDateRangeSet(dates)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
-  const [total, setTotal] = useState<number | null>(null)
-  // Bumped on every expense change, since any of them may move a sum between tags
-  const [chartsReloadKey, setChartsReloadKey] = useState(0)
   const [searchParams, setSearchParams] = useSearchParams()
-  // The expense a link pointed at; consumed by the first unfiltered load, so a reload or filter change starts afresh
-  const linkedExpenseId = useRef(searchParams.get(LINKED_EXPENSE_PARAM))
+  const [start, setStart] = useState<FeedStart>(() => {
+    const linkedExpenseId = searchParams.get(LINKED_EXPENSE_PARAM)
+    return linkedExpenseId ? {stage: 'locatingLinked', expenseId: linkedExpenseId} : TOP
+  })
+  const [startFilters, setStartFilters] = useState(filters)
   const tab = searchParams.get('tab') === 'charts' ? 'charts' : 'feed'
 
-  // Refetched when a filter changes or an expense changes, not with every page
-  useEffect(() => {
-    let cancelled = false
-    getExpensesTotal(project.id, {
-      title,
-      tag: tag ?? undefined,
-      createdBy: creator ?? undefined,
-      ...dateRangeQuery(dates),
-    }).then(
-      (sum) => {
-        if (!cancelled) setTotal(sum)
-      },
-      () => {
-        if (!cancelled) setTotal(null)
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [project.id, title, tag, creator, dates, reloadKey, debtsReloadKey])
+  const total = useQuery({
+    queryKey: queryKeys.project.expensesTotal(project.id, filters),
+    queryFn: () => getExpensesTotal(project.id, expenseFilterQuery(filters)),
+    placeholderData: keepPreviousData,
+  })
 
-  useEffect(() => {
-    const timeout = setTimeout(() => setTitle(searchInput.trim()), SEARCH_DEBOUNCE_MS)
-    return () => clearTimeout(timeout)
-  }, [searchInput])
+  const linkedExpense = useQuery({
+    queryKey: queryKeys.project.locate(project.id, start.stage === 'locatingLinked' ? start.expenseId : null),
+    queryFn: start.stage === 'locatingLinked' ? () => findLinkedExpensePage(project.id, start.expenseId) : skipToken,
+  })
 
-  const filtered = title !== '' || tag !== null || creator !== null || isDateRangeSet(dates)
+  const startPage = start.stage === 'locatingLinked' ? null : start.page
+  const expenses = useInfiniteQuery({
+    queryKey: queryKeys.project.expenses(project.id, filters, startPage),
+    queryFn:
+      startPage === null
+        ? skipToken
+        : ({pageParam}) => listExpenses(project.id, {page: pageParam, size: PAGE_SIZE, ...expenseFilterQuery(filters)}),
+    initialPageParam: startPage ?? 0,
+    getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
+    getPreviousPageParam: (first) => (first.page > 0 ? first.page - 1 : undefined),
+    // The previous filters' results stay until the new ones arrive
+    placeholderData: keepPreviousData,
+  })
 
-  const listQuery = (page: number) => expenseListQuery(page, {title, tag, creator, dates})
-
-  // First page, or the one holding the linked expense; refetched whenever a filter changes or an expense is added.
-  // Stale results are dropped.
-  useEffect(() => {
-    let cancelled = false
-    const linkedId = filtered ? null : linkedExpenseId.current
-    const load = async () => {
-      const linkedPage = linkedId ? await findLinkedExpensePage(project.id, linkedId) : null
-      const page = await listExpenses(project.id, expenseListQuery(linkedPage ?? 0, {title, tag, creator, dates}))
-      if (cancelled) return
-      setExpenses({
-        status: 'loaded',
-        items: page.items,
-        firstPage: page.page,
-        lastPage: page.page,
-        hasNext: page.hasNext,
-        total: page.totalElements,
-      })
-      if (linkedId) {
-        linkedExpenseId.current = null
-        if (linkedPage !== null) setHighlightedId(linkedId)
-        setLinkHandled(true)
-      }
-    }
-    load().catch(() => {
-      if (!cancelled) setExpenses({status: 'error'})
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [project.id, title, tag, creator, dates, filtered, reloadKey])
+  if (hashKey([filters]) !== hashKey([startFilters])) {
+    setStartFilters(filters)
+    setStart(TOP)
+  }
+  if (start.stage === 'locatingLinked' && linkedExpense.isSuccess && linkedExpense.isFetchedAfterMount) {
+    const page = linkedExpense.data
+    setStart({stage: 'loadingLinked', page: page ?? 0, highlight: page === null ? null : start.expenseId})
+  }
+  if (start.stage === 'loadingLinked' && expenses.isSuccess && !expenses.isPlaceholderData) {
+    setStart({stage: 'loaded', page: start.page})
+    setHighlightedId(start.highlight)
+  }
+  const linkUsed = start.stage === 'loaded'
 
   // So a reload doesn't open the link again
   useEffect(() => {
-    if (!linkHandled || !searchParams.has(LINKED_EXPENSE_PARAM)) return
+    if (!linkUsed || !searchParams.has(LINKED_EXPENSE_PARAM)) return
     setSearchParams(
       (params) => {
         params.delete(LINKED_EXPENSE_PARAM)
@@ -237,7 +208,7 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
       },
       {replace: true},
     )
-  }, [linkHandled, searchParams, setSearchParams])
+  }, [linkUsed, searchParams, setSearchParams])
 
   useEffect(() => {
     if (!highlightedId) return
@@ -246,71 +217,9 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
     return () => clearTimeout(timeout)
   }, [highlightedId])
 
-  const loadMore = async () => {
-    if (expenses.status !== 'loaded') return
-    setLoadingMore(true)
-    try {
-      const next = await listExpenses(project.id, listQuery(expenses.lastPage + 1))
-      setExpenses((s) =>
-        s.status === 'loaded'
-          ? {
-              ...s,
-              items: [...s.items, ...next.items],
-              lastPage: next.page,
-              hasNext: next.hasNext,
-              total: next.totalElements,
-            }
-          : s,
-      )
-    } catch {
-      setExpenses({status: 'error'})
-    } finally {
-      setLoadingMore(false)
-    }
-  }
-
-  const loadEarlier = async () => {
-    if (expenses.status !== 'loaded' || expenses.firstPage === 0) return
-    setLoadingEarlier(true)
-    try {
-      const previous = await listExpenses(project.id, listQuery(expenses.firstPage - 1))
-      setExpenses((s) =>
-        s.status === 'loaded'
-          ? {...s, items: [...previous.items, ...s.items], firstPage: previous.page, total: previous.totalElements}
-          : s,
-      )
-    } catch {
-      setExpenses({status: 'error'})
-    } finally {
-      setLoadingEarlier(false)
-    }
-  }
-
-  const refreshTagsIfNew = (expense: Expense) => {
-    if (expense.tag && !tags.some((name) => name.toLowerCase() === expense.tag?.toLowerCase())) onTagsChanged()
-  }
-
-  const onCreated = (expense: Expense) => {
-    // The list is ordered by date, so the new expense may belong anywhere; reload from the top.
-    setReloadKey((k) => k + 1)
-    setDebtsReloadKey((k) => k + 1)
-    setChartsReloadKey((k) => k + 1)
-    refreshTagsIfNew(expense)
-  }
-
-  const onUpdated = (before: Expense, after: Expense) => {
-    if (after.amount !== before.amount) setDebtsReloadKey((k) => k + 1)
-    setChartsReloadKey((k) => k + 1)
-    // A new date may move it elsewhere in the list, and new values may no longer match the filters
-    if (after.date !== before.date || after.amount !== before.amount || filtered) {
-      setReloadKey((k) => k + 1)
-    } else {
-      setExpenses((s) =>
-        s.status === 'loaded' ? {...s, items: s.items.map((item) => (item.id === after.id ? after : item))} : s,
-      )
-    }
-    refreshTagsIfNew(after)
-  }
+  const items = expenses.data?.pages.flatMap((page) => page.items) ?? []
+  const expenseCount = expenses.isSuccess ? expenses.data.pages.at(-1)?.totalElements : undefined
+  const listFailed = linkedExpense.isError || expenses.isError
 
   const memberNames = new Map(members.map((m) => [m.memberId, m.name]))
   const memberName = (userId: string) => memberNames.get(userId) ?? t('project.formerMember')
@@ -323,9 +232,9 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
           <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.025em]">{project.name}</h1>
           <p className="text-muted-foreground">
             {t('project.memberCount', {count: members.length})}
-            {expenses.status === 'loaded' && !filtered && ` · ${t('project.expenseCount', {count: expenses.total})}`}
-            {total !== null &&
-              ` · ${t('project.totalExpenses', {amount: formatAmount(total, project.currency, i18n.language)})}`}
+            {expenseCount !== undefined && !filtered && ` · ${t('project.expenseCount', {count: expenseCount})}`}
+            {total.isSuccess &&
+              ` · ${t('project.totalExpenses', {amount: formatAmount(total.data, project.currency, i18n.language)})}`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -334,7 +243,6 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
             projectId={project.id}
             currency={project.currency}
             tags={tags}
-            onSaved={onCreated}
             trigger={
               <Button className="rounded-lg">
                 <Plus />
@@ -356,26 +264,24 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
 
         <TabsContent value="charts">
           <TagTotalsCharts
+            queryKeyPrefix={queryKeys.project.tagTotals(project.id)}
             load={(from, to) =>
               getTotalsByTag(project.id, from, to).then((totals) =>
                 totals.map((item) => ({...item, currency: project.currency})),
               )
             }
-            reloadKey={chartsReloadKey}
             onMergeTags={async (from, into) => {
               await mergeTags(project.id, from, into)
-              setChartsReloadKey((k) => k + 1)
-              setReloadKey((k) => k + 1)
               if (tag === from) setTag(null)
-              onTagsChanged()
+              void invalidateProjectExpenses(queryClient, project.id)
             }}
             initialRange={dates}
             renderTagExpenses={({tag: selected, from, to}) => (
               <TagExpensesList
+                queryKeyPrefix={queryKeys.project.tagExpenses(project.id)}
                 tag={selected}
                 from={from}
                 to={to}
-                reloadKey={chartsReloadKey}
                 load={(query) => listExpenses(project.id, query)}
                 renderItem={(expense) => (
                   <ExpenseRow
@@ -399,7 +305,6 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
             currency={project.currency}
             currentUserId={currentUserId}
             memberName={memberName}
-            reloadKey={debtsReloadKey}
           />
 
           <div className="flex flex-col gap-3">
@@ -464,9 +369,11 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
             )}
           </div>
 
-          {expenses.status === 'loading' && <p className="text-muted-foreground">{t('project.loadingExpenses')}</p>}
+          {!listFailed && !expenses.isSuccess && (
+            <p className="text-muted-foreground">{t('project.loadingExpenses')}</p>
+          )}
 
-          {expenses.status === 'error' && (
+          {listFailed && (
             <Alert variant="destructive" className="max-w-xl">
               <AlertCircle />
               <AlertTitle>{t('project.expensesError')}</AlertTitle>
@@ -474,7 +381,7 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
                 <Button
                   variant="link"
                   className="h-auto p-0 text-destructive underline"
-                  onClick={() => setReloadKey((k) => k + 1)}
+                  onClick={() => void (linkedExpense.isError ? linkedExpense.refetch() : expenses.refetch())}
                 >
                   {t('project.retry')}
                 </Button>
@@ -482,28 +389,28 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
             </Alert>
           )}
 
-          {expenses.status === 'loaded' && expenses.items.length === 0 && (
+          {expenses.isSuccess && items.length === 0 && (
             <Card className="items-center gap-2 px-6 py-12 text-center">
               <span className="font-medium">{filtered ? t('project.noMatches') : t('project.noExpenses')}</span>
               {!filtered && <span className="text-muted-foreground">{t('project.noExpensesHint')}</span>}
             </Card>
           )}
 
-          {expenses.status === 'loaded' && expenses.items.length > 0 && (
+          {expenses.isSuccess && items.length > 0 && (
             <div className="flex flex-col gap-5">
-              {expenses.firstPage > 0 && (
+              {expenses.hasPreviousPage && (
                 <Button
                   variant="outline"
                   className="self-center rounded-full"
-                  disabled={loadingEarlier}
-                  onClick={() => void loadEarlier()}
+                  disabled={expenses.isFetchingPreviousPage}
+                  onClick={() => void expenses.fetchPreviousPage()}
                 >
-                  {loadingEarlier ? t('project.loadingExpenses') : t('project.loadEarlier')}
+                  {expenses.isFetchingPreviousPage ? t('project.loadingExpenses') : t('project.loadEarlier')}
                 </Button>
               )}
               <Card className="gap-0 py-0">
                 <MonthGroupedList
-                  items={expenses.items}
+                  items={items}
                   locale={i18n.language}
                   renderItem={(expense) => (
                     <ExpenseRow
@@ -520,7 +427,6 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
                           currency={project.currency}
                           tags={tags}
                           expense={expense}
-                          onSaved={(updated) => onUpdated(expense, updated)}
                           trigger={
                             <Button
                               variant="ghost"
@@ -537,7 +443,12 @@ function ProjectExpenses({project, members, currentUserId, tags, onTagsChanged}:
                   )}
                 />
               </Card>
-              {expenses.hasNext && <InfiniteScrollTrigger loading={loadingMore} onLoadMore={() => void loadMore()} />}
+              {expenses.hasNextPage && (
+                <InfiniteScrollTrigger
+                  loading={expenses.isFetchingNextPage}
+                  onLoadMore={() => void expenses.fetchNextPage()}
+                />
+              )}
             </div>
           )}
         </TabsContent>

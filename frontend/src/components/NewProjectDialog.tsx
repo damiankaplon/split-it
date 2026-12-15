@@ -1,7 +1,9 @@
 import {type FormEvent, useState} from 'react'
+import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {Plus} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
-import {createProject, type Project} from '@/api/projects'
+import {createProject} from '@/api/projects'
+import {queryKeys} from '@/api/queryKeys'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -19,40 +21,35 @@ import {PROJECT_CURRENCIES} from '@/lib/money'
 
 const DEFAULT_CURRENCY = 'PLN'
 
-interface NewProjectDialogProps {
-  onCreated: (project: Project) => void
-}
-
-export function NewProjectDialog({onCreated}: NewProjectDialogProps) {
+export function NewProjectDialog() {
   const {t, i18n} = useTranslation()
+  const queryClient = useQueryClient()
   const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const create = useMutation({
+    mutationFn: () => createProject(name.trim(), currency),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({queryKey: queryKeys.projectList})
+      onOpenChange(false)
+    },
+  })
+  const submitting = create.isPending
+  const error = create.isError ? t('newProject.error') : null
 
   const onOpenChange = (next: boolean) => {
     setOpen(next)
     if (!next) {
       setName('')
       setCurrency(DEFAULT_CURRENCY)
-      setError(null)
+      create.reset()
     }
   }
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
-    setError(null)
-    try {
-      onCreated(await createProject(name.trim(), currency))
-      onOpenChange(false)
-    } catch {
-      setError(t('newProject.error'))
-    } finally {
-      setSubmitting(false)
-    }
+    create.mutate()
   }
 
   return (
@@ -64,7 +61,7 @@ export function NewProjectDialog({onCreated}: NewProjectDialogProps) {
         </Button>
       </DialogTrigger>
       <DialogContent className="gap-5 sm:max-w-[480px]">
-        <form onSubmit={(e) => void onSubmit(e)} className="contents">
+        <form onSubmit={onSubmit} className="contents">
           <DialogHeader className="gap-1.5">
             <DialogTitle>{t('newProject.title')}</DialogTitle>
             <DialogDescription>{t('newProject.description')}</DialogDescription>

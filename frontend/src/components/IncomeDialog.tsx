@@ -1,7 +1,9 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
+import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
-import {createIncome, type Income, updateIncome} from '@/api/personal'
+import {invalidateIncomes} from '@/api/invalidate'
+import {createIncome, type Income, type IncomeRequest, updateIncome} from '@/api/personal'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -25,13 +27,13 @@ interface IncomeDialogProps {
   income?: Income
   /** Element that opens the dialog. */
   trigger: ReactNode
-  onSaved: (income: Income) => void
+  onCreated?: (income: Income) => void
 }
 
 const SELECT_CLASS =
   'h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30'
 
-export function IncomeDialog({defaultCurrency, income, trigger, onSaved}: IncomeDialogProps) {
+export function IncomeDialog({defaultCurrency, income, trigger, onCreated}: IncomeDialogProps) {
   const {t, i18n} = useTranslation()
   const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
@@ -40,10 +42,19 @@ export function IncomeDialog({defaultCurrency, income, trigger, onSaved}: Income
   const [currencyCode, setCurrencyCode] = useState(defaultCurrency)
   const [date, setDate] = useState('')
   const [delimiting, setDelimiting] = useState(true)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: (request: IncomeRequest) => (income ? updateIncome(income.id, request) : createIncome(request)),
+    onSuccess: (saved) => {
+      void invalidateIncomes(queryClient)
+      if (!income) onCreated?.(saved)
+      setOpen(false)
+    },
+  })
 
   const editing = income !== undefined
+  const submitting = save.isPending
+  const error = save.isError ? (editing ? t('incomeDialog.editError') : t('incomeDialog.addError')) : null
   const currency = currencyOf(currencyCode)
   // An edited income may use a currency outside the offered list
   const currencyOptions = PROJECT_CURRENCIES.includes(currencyCode)
@@ -65,36 +76,26 @@ export function IncomeDialog({defaultCurrency, income, trigger, onSaved}: Income
       setCurrencyCode(income?.currency.code ?? defaultCurrency)
       setDate(income ? instantToInputValue(income.date) : nowInputValue())
       setDelimiting(income?.delimiting ?? true)
-      setError(null)
+      save.reset()
     }
   }
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
-    setError(null)
-    const request = {
+    save.mutate({
       title: title.trim(),
       amount: amountInMinorUnits,
       currency: currencyCode,
       date: inputValueToInstant(date),
       delimiting,
-    }
-    try {
-      onSaved(editing ? await updateIncome(income.id, request) : await createIncome(request))
-      setOpen(false)
-    } catch {
-      setError(editing ? t('incomeDialog.editError') : t('incomeDialog.addError'))
-    } finally {
-      setSubmitting(false)
-    }
+    })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="gap-5 sm:max-w-[480px]">
-        <form onSubmit={(e) => void onSubmit(e)} className="contents">
+        <form onSubmit={onSubmit} className="contents">
           <DialogHeader className="gap-1.5">
             <DialogTitle>{editing ? t('incomeDialog.editTitle') : t('incomeDialog.addTitle')}</DialogTitle>
             <DialogDescription>{t('incomeDialog.description')}</DialogDescription>

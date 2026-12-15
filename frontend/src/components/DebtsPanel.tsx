@@ -1,23 +1,16 @@
-import {type ReactNode, useEffect, useState} from 'react'
+import {type ReactNode, useState} from 'react'
+import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ArrowDownLeft, ArrowUpRight, CircleCheck} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {type Debt, listDebts, listPendingSettlements, resolveSettlement, type Settlement} from '@/api/debts'
 import type {Currency} from '@/api/projects'
+import {queryKeys} from '@/api/queryKeys'
 import {SettleDialog} from '@/components/SettleDialog'
 import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
 import {initials} from '@/lib/initials'
 import {amountParts, formatAmount} from '@/lib/money'
 import {cn} from '@/lib/utils'
-
-type DebtsState =
-  | {status: 'loading'}
-  | {status: 'error'}
-  | {
-      status: 'loaded'
-      debts: Debt[]
-      pending: Settlement[]
-    }
 
 /** One counterpart of the current user: the open debt between them and the settlement awaiting confirmation. */
 interface Row {
@@ -32,8 +25,6 @@ interface DebtsPanelProps {
   currency: Currency
   currentUserId: string
   memberName: (userId: string) => string
-  /** Bumped whenever expenses change, as that recalculates the debts. */
-  reloadKey: number
 }
 
 // Buttons on the dark hero: a solid light one for the main action, an outline for the other
@@ -43,28 +34,18 @@ const HERO_OUTLINE =
   'rounded-lg border-hero-line bg-transparent text-hero-foreground shadow-none hover:border-hero-line hover:bg-white/10 hover:text-hero-foreground'
 
 /** The current user's side of the project balance: whom they owe, who owes them, and settlements to confirm. */
-export function DebtsPanel({projectId, currency, currentUserId, memberName, reloadKey}: DebtsPanelProps) {
+export function DebtsPanel({projectId, currency, currentUserId, memberName}: DebtsPanelProps) {
   const {t, i18n} = useTranslation()
-  const [state, setState] = useState<DebtsState>({status: 'loading'})
-  const [localReloadKey, setLocalReloadKey] = useState(0)
+  const queryClient = useQueryClient()
+  const state = useQuery({
+    queryKey: queryKeys.project.debts(projectId),
+    queryFn: async () => {
+      const [debts, pending] = await Promise.all([listDebts(projectId), listPendingSettlements(projectId)])
+      return {debts, pending}
+    },
+  })
   const [resolving, setResolving] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([listDebts(projectId), listPendingSettlements(projectId)])
-      .then(([debts, pending]) => {
-        if (!cancelled) setState({status: 'loaded', debts, pending})
-      })
-      .catch(() => {
-        if (!cancelled) setState({status: 'error'})
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [projectId, reloadKey, localReloadKey])
-
-  const reload = () => setLocalReloadKey((k) => k + 1)
 
   const resolve = async (settlement: Settlement, action: 'confirm' | 'reject' | 'cancel') => {
     setResolving(settlement.id)
@@ -75,13 +56,13 @@ export function DebtsPanel({projectId, currency, currentUserId, memberName, relo
       setActionError(action === 'confirm' ? t('debts.confirmError') : t('debts.actionError'))
     } finally {
       setResolving(null)
-      reload()
+      void queryClient.invalidateQueries({queryKey: queryKeys.project.debts(projectId)})
     }
   }
 
   const format = (amount: number) => formatAmount(amount, currency, i18n.language)
 
-  if (state.status === 'loading') {
+  if (state.isPending) {
     return (
       <PanelShell>
         <p className="px-5 py-4 text-muted-foreground">{t('debts.loading')}</p>
@@ -89,12 +70,12 @@ export function DebtsPanel({projectId, currency, currentUserId, memberName, relo
     )
   }
 
-  if (state.status === 'error') {
+  if (state.isError) {
     return (
       <PanelShell>
         <p className="flex flex-wrap items-center gap-2 px-5 py-4 text-destructive">
           {t('debts.error')}
-          <Button variant="link" className="h-auto p-0 text-destructive underline" onClick={reload}>
+          <Button variant="link" className="h-auto p-0 text-destructive underline" onClick={() => void state.refetch()}>
             {t('project.retry')}
           </Button>
         </p>
@@ -112,8 +93,8 @@ export function DebtsPanel({projectId, currency, currentUserId, memberName, relo
   }
   const mine = (d: {debtorId: string; creditorId: string}) =>
     d.debtorId === currentUserId || d.creditorId === currentUserId
-  state.debts.filter(mine).forEach((debt) => (rowOf(debt.debtorId, debt.creditorId).debt = debt))
-  state.pending.filter(mine).forEach((s) => (rowOf(s.debtorId, s.creditorId).pending = s))
+  state.data.debts.filter(mine).forEach((debt) => (rowOf(debt.debtorId, debt.creditorId).debt = debt))
+  state.data.pending.filter(mine).forEach((s) => (rowOf(s.debtorId, s.creditorId).pending = s))
   const iOwe = [...rows.values()].filter((r) => r.debtorId === currentUserId)
   const owedToMe = [...rows.values()].filter((r) => r.creditorId === currentUserId)
 
@@ -238,7 +219,6 @@ export function DebtsPanel({projectId, currency, currentUserId, memberName, relo
                     currency={currency}
                     debt={debt}
                     creditorName={name}
-                    onChanged={reload}
                     trigger={
                       <Button size="sm" className={HERO_PRIMARY}>
                         {t('debts.settleUp')}

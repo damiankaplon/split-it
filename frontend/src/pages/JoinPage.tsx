@@ -1,31 +1,31 @@
-import {useEffect, useState} from 'react'
+import {useState} from 'react'
+import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {useTranslation} from 'react-i18next'
 import {Link, useNavigate, useParams} from 'react-router'
 import {acceptInvitation, type Invitation, previewInvitation} from '@/api/projects'
+import {queryKeys} from '@/api/queryKeys'
 import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
-
-type PreviewState = {status: 'loading'} | {status: 'invalid'} | {status: 'ready'; projectName: string}
 
 export function JoinPage({username}: {username: string}) {
   const {t} = useTranslation()
   const {projectId = '', token = ''} = useParams()
   const navigate = useNavigate()
-  const [preview, setPreview] = useState<PreviewState>({status: 'loading'})
+  const queryClient = useQueryClient()
+  const preview = useQuery({
+    queryKey: queryKeys.invitation(projectId, token),
+    queryFn: () => previewInvitation({projectId, token}),
+  })
+  const linkUnusable = preview.isError
   const [joining, setJoining] = useState(false)
   const [joinFailed, setJoinFailed] = useState(false)
-
-  useEffect(() => {
-    previewInvitation({projectId, token})
-      .then((p) => setPreview({status: 'ready', projectName: p.projectName}))
-      .catch(() => setPreview({status: 'invalid'}))
-  }, [projectId, token])
 
   const join = async (invitation: Invitation) => {
     setJoining(true)
     setJoinFailed(false)
     try {
       await acceptInvitation(invitation)
+      await queryClient.invalidateQueries({queryKey: queryKeys.projectList})
       navigate(`/projects/${invitation.projectId}`, {replace: true})
     } catch {
       setJoinFailed(true)
@@ -36,9 +36,9 @@ export function JoinPage({username}: {username: string}) {
   return (
     <div className="flex grow items-center justify-center p-6">
       <Card className="w-full max-w-[440px] gap-6 p-8">
-        {preview.status === 'loading' && <p className="text-muted-foreground">{t('join.checking')}</p>}
+        {preview.isPending && <p className="text-muted-foreground">{t('join.checking')}</p>}
 
-        {preview.status === 'invalid' && (
+        {linkUnusable && (
           <>
             <div className="flex flex-col gap-2">
               <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.025em]">
@@ -56,11 +56,13 @@ export function JoinPage({username}: {username: string}) {
           </>
         )}
 
-        {preview.status === 'ready' && (
+        {preview.isSuccess && (
           <>
             <div className="flex flex-col gap-2">
               <span className="text-[13px] text-muted-foreground">{t('join.invitedTo')}</span>
-              <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.025em]">{preview.projectName}</h1>
+              <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.025em]">
+                {preview.data.projectName}
+              </h1>
             </div>
             <p className="text-[13px] text-muted-foreground">{t('join.signedInInfo', {username})}</p>
             {joinFailed && (

@@ -1,5 +1,7 @@
 import {type ReactNode, useState} from 'react'
+import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {useTranslation} from 'react-i18next'
+import {invalidateIncomes} from '@/api/invalidate'
 import {deleteIncome, type Income} from '@/api/personal'
 import {Button} from '@/components/ui/button'
 import {
@@ -17,32 +19,24 @@ interface DeleteIncomeDialogProps {
   income: Income
   /** Element that opens the dialog. */
   trigger: ReactNode
-  onDeleted: (income: Income) => void
 }
 
-export function DeleteIncomeDialog({income, trigger, onDeleted}: DeleteIncomeDialogProps) {
+export function DeleteIncomeDialog({income, trigger}: DeleteIncomeDialogProps) {
   const {t} = useTranslation()
   const [open, setOpen] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const remove = useMutation({
+    mutationFn: () => deleteIncome(income.id),
+    onSuccess: () => {
+      setOpen(false)
+      void invalidateIncomes(queryClient)
+    },
+  })
+  const error = remove.isError ? t('incomeDeleteDialog.error') : null
 
   const onOpenChange = (next: boolean) => {
     setOpen(next)
-    if (next) setError(null)
-  }
-
-  const onConfirm = async () => {
-    setDeleting(true)
-    setError(null)
-    try {
-      await deleteIncome(income.id)
-      setOpen(false)
-      onDeleted(income)
-    } catch {
-      setError(t('incomeDeleteDialog.error'))
-    } finally {
-      setDeleting(false)
-    }
+    if (next) remove.reset()
   }
 
   return (
@@ -69,8 +63,8 @@ export function DeleteIncomeDialog({income, trigger, onDeleted}: DeleteIncomeDia
             variant="destructive"
             size="lg"
             className="rounded-lg px-4"
-            disabled={deleting}
-            onClick={() => void onConfirm()}
+            disabled={remove.isPending}
+            onClick={() => remove.mutate()}
           >
             {t('incomeDeleteDialog.confirm')}
           </Button>

@@ -1,8 +1,10 @@
-import {type ReactNode, useEffect, useState} from 'react'
+import {type ReactNode, useState} from 'react'
+import {keepPreviousData, useQuery} from '@tanstack/react-query'
 import {AlertCircle, ChevronUp, Pencil, Plus, SlidersHorizontal, Trash2} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Link} from 'react-router'
 import {getSavings, type Income, listIncomes, type Savings} from '@/api/personal'
+import {queryKeys} from '@/api/queryKeys'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DeleteIncomeDialog} from '@/components/DeleteIncomeDialog'
 import {IncomeDialog} from '@/components/IncomeDialog'
@@ -15,8 +17,6 @@ import {formatAmount} from '@/lib/money'
 import {cn} from '@/lib/utils'
 
 const DEFAULT_CURRENCY = 'PLN'
-
-type LoadState<T> = {status: 'loading'} | {status: 'error'} | {status: 'loaded'; items: T[]}
 
 const formatDate = (instant: string, locale: string) => formatInstant(instant, locale, {dateStyle: 'medium'})
 
@@ -33,51 +33,22 @@ export function SavingsPage() {
   // Empty means the backend's default: the last year
   const [dates, setDates] = useState<DateRange>(EMPTY_DATE_RANGE)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [savings, setSavings] = useState<LoadState<Savings>>({status: 'loading'})
-  const [incomes, setIncomes] = useState<LoadState<Income>>({status: 'loading'})
   const [lastCurrency, setLastCurrency] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    const {from, to} = zonedRange(dates)
-    getSavings(from, to).then(
-      (items) => {
-        if (!cancelled) setSavings({status: 'loaded', items})
-      },
-      () => {
-        if (!cancelled) setSavings({status: 'error'})
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [dates, reloadKey])
+  const savings = useQuery({
+    // Keyed by the picked days: without an end, the range ends now, which changes on every render
+    queryKey: queryKeys.savings.range(dates),
+    queryFn: () => {
+      const {from, to} = zonedRange(dates)
+      return getSavings(from, to)
+    },
+    placeholderData: keepPreviousData,
+  })
 
-  // The income list isn't affected by the date range
-  useEffect(() => {
-    let cancelled = false
-    listIncomes().then(
-      (items) => {
-        if (cancelled) return
-        setIncomes({status: 'loaded', items})
-        setLastCurrency((current) => current ?? items[0]?.currency.code ?? null)
-      },
-      () => {
-        if (!cancelled) setIncomes({status: 'error'})
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [reloadKey])
+  const incomes = useQuery({queryKey: queryKeys.incomes, queryFn: listIncomes})
 
-  const reload = () => setReloadKey((k) => k + 1)
-
-  const onCreated = (income: Income) => {
-    setLastCurrency(income.currency.code)
-    reload()
-  }
+  const firstIncomeCurrency = incomes.data?.[0]?.currency.code
+  if (lastCurrency === null && firstIncomeCurrency !== undefined) setLastCurrency(firstIncomeCurrency)
 
   return (
     <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-6 pt-7 pb-12">
@@ -86,7 +57,7 @@ export function SavingsPage() {
           <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.025em]">{t('savings.title')}</h1>
           <IncomeDialog
             defaultCurrency={lastCurrency ?? DEFAULT_CURRENCY}
-            onSaved={onCreated}
+            onCreated={(income) => setLastCurrency(income.currency.code)}
             trigger={
               <Button
                 size="icon"
@@ -119,20 +90,20 @@ export function SavingsPage() {
           {!isDateRangeSet(dates) && <span className="text-[13px] text-muted-foreground">{t('savings.lastYear')}</span>}
         </div>
 
-        {savings.status === 'loading' && <p className="text-muted-foreground">{t('savings.loading')}</p>}
+        {savings.isPending && <p className="text-muted-foreground">{t('savings.loading')}</p>}
 
-        {savings.status === 'error' && <LoadError title={t('savings.loadError')} onRetry={reload} />}
+        {savings.isError && <LoadError title={t('savings.loadError')} onRetry={() => void savings.refetch()} />}
 
-        {savings.status === 'loaded' && savings.items.length === 0 && (
+        {savings.isSuccess && savings.data.length === 0 && (
           <Card className="items-center gap-2 px-6 py-12 text-center">
             <span className="font-medium">{t('savings.empty')}</span>
             <span className="text-muted-foreground">{t('savings.emptyHint')}</span>
           </Card>
         )}
 
-        {savings.status === 'loaded' && savings.items.length > 0 && (
+        {savings.isSuccess && savings.data.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {savings.items.map((period) => (
+            {savings.data.map((period) => (
               <SavingsCard key={`${period.currency.code}-${period.start}`} period={period} locale={i18n.language} />
             ))}
           </div>
@@ -142,18 +113,18 @@ export function SavingsPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t('savings.incomes')}</h2>
 
-        {incomes.status === 'loading' && <p className="text-muted-foreground">{t('savings.loadingIncomes')}</p>}
+        {incomes.isPending && <p className="text-muted-foreground">{t('savings.loadingIncomes')}</p>}
 
-        {incomes.status === 'error' && <LoadError title={t('savings.incomesError')} onRetry={reload} />}
+        {incomes.isError && <LoadError title={t('savings.incomesError')} onRetry={() => void incomes.refetch()} />}
 
-        {incomes.status === 'loaded' && incomes.items.length === 0 && (
+        {incomes.isSuccess && incomes.data.length === 0 && (
           <Card className="items-center px-6 py-8 text-center text-muted-foreground">{t('savings.noIncomes')}</Card>
         )}
 
-        {incomes.status === 'loaded' && incomes.items.length > 0 && (
+        {incomes.isSuccess && incomes.data.length > 0 && (
           <Card className="gap-0 py-0">
             <ul className="divide-y">
-              {incomes.items.map((income) => (
+              {incomes.data.map((income) => (
                 <IncomeRow
                   key={income.id}
                   income={income}
@@ -163,7 +134,6 @@ export function SavingsPage() {
                       <IncomeDialog
                         defaultCurrency={income.currency.code}
                         income={income}
-                        onSaved={reload}
                         trigger={
                           <Button
                             variant="ghost"
@@ -177,7 +147,6 @@ export function SavingsPage() {
                       />
                       <DeleteIncomeDialog
                         income={income}
-                        onDeleted={reload}
                         trigger={
                           <Button
                             variant="ghost"
