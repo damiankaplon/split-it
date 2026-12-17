@@ -4,6 +4,17 @@ SplitIt! lets users create projects and invite others to join. Everyone in a pro
 
 - `backend/` - Kotlin / Spring Boot API (Gradle)
 - `frontend/` - React / TypeScript / Vite app (npm)
+- `tools/pr-reviewer/` - automated pull request flow
+
+## Automated PR flow
+
+Pull requests can be handled by two local Claude Code agents. A supervisor keeps one session per PR: it reviews new
+code and comments, posts findings, and approves and merges the PR once it is ready. A fixer runs on each batch of
+findings, pushes the fixes and exits.
+
+It is opt-in: it runs only while you start the listener on your machine.
+
+Setup, behaviour, limits and the approval caveat are described in [`tools/pr-reviewer/README.md`](tools/pr-reviewer/README.md).
 
 ## Code style
 
