@@ -560,16 +560,23 @@ function ExpenseRow({
         </div>
       )}
       {expanded && (
-        <ul id={sharesId} className="flex flex-col gap-1 pt-2 pl-11 text-[13px]">
-          {shares.map((share) => (
-            <li key={share.key} className="flex items-center justify-between gap-3">
-              <span className="min-w-0 truncate text-muted-foreground">{share.name}</span>
-              <span className="shrink-0 font-mono tabular-nums">
-                {formatAmountWithoutCurrency(share.amount, currency, locale)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <table id={sharesId} className="mt-2 ml-11 text-[13px]">
+          <tbody>
+            {shares.map((share) => (
+              <tr key={share.key}>
+                <th
+                  scope="row"
+                  className="max-w-48 py-0.5 pr-3 text-right font-normal break-words text-muted-foreground"
+                >
+                  {share.name}
+                </th>
+                <td className="py-0.5 text-right font-mono tabular-nums">
+                  {formatAmountWithoutCurrency(share.amount, currency, locale)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </li>
   )
