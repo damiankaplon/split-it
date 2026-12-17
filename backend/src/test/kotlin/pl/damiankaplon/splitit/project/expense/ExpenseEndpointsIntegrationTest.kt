@@ -50,6 +50,34 @@ class ExpenseEndpointsIntegrationTest
         }
 
         @Test
+        fun `expense lists how its amount was shared among the members`() {
+            val project = projectWithMember("alice-id")
+            testData.addMember(project, "bob-id")
+            val expenseId = testData.createExpense(project, "alice-id", amount = 1000)
+
+            fun sharesOf(response: String) =
+                Regex("\"userId\":\"([^\"]+)\",\"amount\":(\\d+)")
+                    .findAll(response)
+                    .associate { it.groupValues[1] to it.groupValues[2].toInt() }
+
+            val shown =
+                mockMvc
+                    .get("/projects/${project.id}/expenses/$expenseId") { with(asUser("alice-id")) }
+                    .andExpect { jsonPath("$.shares.length()") { value(2) } }
+                    .andReturn()
+                    .response.contentAsString
+            val listed =
+                mockMvc
+                    .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
+                    .andExpect { jsonPath("$.items[0].shares.length()") { value(2) } }
+                    .andReturn()
+                    .response.contentAsString
+
+            assertEquals(mapOf("alice-id" to 500, "bob-id" to 500), sharesOf(shown))
+            assertEquals(sharesOf(shown), sharesOf(listed))
+        }
+
+        @Test
         fun `tag is optional`() {
             val project = projectWithMember("alice-id")
 

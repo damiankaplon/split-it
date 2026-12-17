@@ -60,7 +60,13 @@ class ExpenseController(
         val tag: String?,
         val tagColor: String?,
         val createdBy: String,
-    )
+        val shares: List<Share>,
+    ) {
+        data class Share(
+            val userId: String,
+            val amount: Int,
+        )
+    }
 
     @PostMapping("/expenses")
     @ResponseStatus(HttpStatus.CREATED)
@@ -325,7 +331,17 @@ class ExpenseController(
             tagName?.let {
                 tags.findById(ProjectTagId(projectId, it)).orElse(null)?.color
             },
-    ) = ExpenseResponse(id, projectId, data.title, data.date, data.amount, tagName, tagColor, createdBy)
+    ) = ExpenseResponse(
+        id,
+        projectId,
+        data.title,
+        data.date,
+        data.amount,
+        tagName,
+        tagColor,
+        createdBy,
+        splits.map { ExpenseResponse.Share(it.userId.value, it.amount) },
+    )
 
     /** Colors of the project's tags by name. */
     private fun tagColors(projectId: UUID): Map<String, String> =
