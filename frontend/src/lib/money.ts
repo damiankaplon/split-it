@@ -30,6 +30,13 @@ export function formatAmount(minorUnits: number, currency: Currency, locale: str
   return amountFormat(currency, locale).format(minorUnits / 10 ** currency.minorUnits)
 }
 
+export function formatAmountWithoutCurrency(minorUnits: number, currency: Currency, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: currency.minorUnits,
+    maximumFractionDigits: currency.minorUnits,
+  }).format(minorUnits / 10 ** currency.minorUnits)
+}
+
 /** The same amount in parts, so the decimals and the currency code can be styled apart (e.g. "1 065" ",76" "PLN"). */
 export function amountParts(minorUnits: number, currency: Currency, locale: string) {
   let whole = ''
