@@ -53,9 +53,10 @@ export function AppHeader({username, onSignOut}: AppHeaderProps) {
           </DialogTrigger>
           <DialogPortal>
             <DialogOverlay className="md:hidden" />
+            {/* A closed drawer holds its slid-out frame until React unmounts it, which a page busy rendering can delay */}
             <DialogPrimitive.Content
               aria-describedby={undefined}
-              className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-4 border-r bg-card p-4 shadow-pop outline-none duration-200 data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
+              className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-4 border-r bg-card p-4 shadow-pop outline-none duration-200 data-[state=closed]:animate-out data-[state=closed]:fill-mode-forwards data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
             >
               <DialogPrimitive.Title className="sr-only">{t('header.navigation')}</DialogPrimitive.Title>
               <div className="flex items-center justify-between">
