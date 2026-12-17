@@ -1,7 +1,7 @@
 import {TagBadge} from '@/components/TagBadge'
 import {type ReactNode, useEffect, useState} from 'react'
 import {hashKey, keepPreviousData, skipToken, useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
-import {AlertCircle, ArrowLeft, ChevronUp, Pencil, Plus, Search, SlidersHorizontal} from 'lucide-react'
+import {AlertCircle, ArrowLeft, ChevronDown, ChevronUp, Pencil, Plus, Search, SlidersHorizontal} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Link, useParams, useSearchParams} from 'react-router'
 import {ApiError} from '@/api/client'
@@ -34,7 +34,7 @@ import {initials} from '@/lib/initials'
 import {type DateRange, dateRangeQuery, EMPTY_DATE_RANGE, isDateRangeSet} from '@/lib/dateRange'
 import {useDebouncedValue} from '@/lib/useDebouncedValue'
 import {formatInstant} from '@/lib/instants'
-import {formatAmount} from '@/lib/money'
+import {formatAmount, formatAmountWithoutCurrency} from '@/lib/money'
 import {cn} from '@/lib/utils'
 
 const PAGE_SIZE = 10
@@ -224,6 +224,18 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
   const memberNames = new Map(members.map((m) => [m.memberId, m.name]))
   const memberName = (userId: string) => memberNames.get(userId) ?? t('project.formerMember')
   const isOwner = project.ownerId === currentUserId
+  const sharesOf = (expense: Expense): MemberShare[] => {
+    const amountsByUser = new Map(expense.shares.map((share) => [share.userId, share.amount]))
+    const currentMembers = members.map((m) => ({
+      key: m.memberId,
+      name: m.name,
+      amount: amountsByUser.get(m.memberId) ?? 0,
+    }))
+    const formerMembers = expense.shares
+      .filter((share) => !memberNames.has(share.userId))
+      .map((share) => ({key: share.userId, name: memberName(share.userId), amount: share.amount}))
+    return [...currentMembers, ...formerMembers]
+  }
 
   return (
     <PageShell>
@@ -291,6 +303,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                     isMine={expense.createdBy === currentUserId}
                     currency={project.currency}
                     locale={i18n.language}
+                    shares={sharesOf(expense)}
                     action={null}
                   />
                 )}
@@ -421,6 +434,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                       highlighted={expense.id === highlightedId}
                       currency={project.currency}
                       locale={i18n.language}
+                      shares={sharesOf(expense)}
                       action={
                         <ExpenseDialog
                           projectId={project.id}
@@ -457,6 +471,12 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
   )
 }
 
+interface MemberShare {
+  key: string
+  name: string
+  amount: number
+}
+
 function ExpenseRow({
   expense,
   author,
@@ -464,6 +484,7 @@ function ExpenseRow({
   highlighted = false,
   currency,
   locale,
+  shares,
   action,
 }: {
   expense: Expense
@@ -472,9 +493,12 @@ function ExpenseRow({
   isMine: boolean
   highlighted?: boolean
   locale: string
+  shares: MemberShare[]
   action: ReactNode
 }) {
   const {t} = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const sharesId = `${expenseElementId(expense.id)}-shares`
   // The backend sends an exact instant, shown in the user's zone
   const date = formatInstant(expense.date, locale, {
     dateStyle: 'medium',
@@ -489,27 +513,39 @@ function ExpenseRow({
       )}
     >
       <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
-            // "You" is ink; everyone else is Ion-tinted
-            isMine ? 'bg-ink text-on-ink' : 'bg-accent text-accent-foreground',
-          )}
-          title={author}
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={sharesId}
+          className="flex min-w-0 grow cursor-pointer items-center gap-3 text-left outline-none focus-visible:ring-4 focus-visible:ring-ring/20"
+          onClick={() => setExpanded((open) => !open)}
         >
-          {initials(author)}
-        </span>
-        <div className="flex min-w-0 grow flex-col gap-0.5">
-          <span className="truncate text-[15px] font-medium">{expense.title}</span>
-          <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
-            <span>{isMine ? t('project.addedByYou') : t('project.addedBy', {name: author})}</span>
-            <span aria-hidden>·</span>
-            <span>{date}</span>
+          <span
+            className={cn(
+              'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+              // "You" is ink; everyone else is Ion-tinted
+              isMine ? 'bg-ink text-on-ink' : 'bg-accent text-accent-foreground',
+            )}
+            title={author}
+          >
+            {initials(author)}
           </span>
-        </div>
-        <span className="shrink-0 font-mono text-[15px] font-medium tracking-[-0.01em] tabular-nums">
-          {formatAmount(expense.amount, currency, locale)}
-        </span>
+          <span className="flex min-w-0 grow flex-col gap-0.5">
+            <span className="truncate text-[15px] font-medium">{expense.title}</span>
+            <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
+              <span>{isMine ? t('project.addedByYou') : t('project.addedBy', {name: author})}</span>
+              <span aria-hidden>·</span>
+              <span>{date}</span>
+            </span>
+          </span>
+          <span className="shrink-0 font-mono text-[15px] font-medium tracking-[-0.01em] tabular-nums">
+            {formatAmount(expense.amount, currency, locale)}
+          </span>
+          <ChevronDown
+            aria-hidden
+            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')}
+          />
+        </button>
         {/* Edit shows on hover and focus, and always on touch screens */}
         {action && (
           <span className="shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
@@ -522,6 +558,25 @@ function ExpenseRow({
         <div className="flex pt-1.5 pl-11">
           <TagBadge name={expense.tag} color={expense.tagColor} />
         </div>
+      )}
+      {expanded && (
+        <table id={sharesId} className="mt-2 ml-11 text-[13px]">
+          <tbody>
+            {shares.map((share) => (
+              <tr key={share.key}>
+                <th
+                  scope="row"
+                  className="max-w-48 py-0.5 pr-3 text-right font-normal break-words text-muted-foreground"
+                >
+                  {share.name}
+                </th>
+                <td className="py-0.5 text-right font-mono tabular-nums">
+                  {formatAmountWithoutCurrency(share.amount, currency, locale)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </li>
   )

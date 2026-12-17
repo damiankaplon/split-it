@@ -11,6 +11,12 @@ export interface Expense {
   tag: string | null
   tagColor: string | null
   createdBy: string
+  shares: ExpenseShare[]
+}
+
+export interface ExpenseShare {
+  userId: string
+  amount: number
 }
 
 export interface ExpenseRequest {
