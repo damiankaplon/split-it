@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {FIXER_DENIED_TOOLS, FIXER_TOOLS} from './agent-tools.mjs';
 import {runClaude} from './claude-process.mjs';
 import {
   checkOutLatestHeadInWorktree,
@@ -9,18 +10,6 @@ import {
 } from './pull-request-checkout.mjs';
 
 const INSTRUCTIONS_FILE = path.join(TOOLS_DIR, 'fixer-instructions.md');
-
-const ALLOWED_TOOLS = [
-  'Read',
-  'Grep',
-  'Glob',
-  'Edit',
-  'Write',
-  'Bash(gh pr:*)',
-  'Bash(git:*)',
-  'Bash(./backend/gradlew:*)',
-  'Bash(npm --prefix frontend:*)',
-];
 
 const worktreeName = (prNumber) => `fixer-pr-${prNumber}`;
 
@@ -45,7 +34,8 @@ export async function fixPullRequest(prNumber, findings) {
       logName: `fixer-pr-${prNumber}`,
       sessionArgs: [],
       instructionsFile: INSTRUCTIONS_FILE,
-      allowedTools: ALLOWED_TOOLS,
+      allowedTools: FIXER_TOOLS,
+      deniedTools: FIXER_DENIED_TOOLS,
       prompt: promptFor(prNumber, pullRequest, findings),
     });
   } finally {
