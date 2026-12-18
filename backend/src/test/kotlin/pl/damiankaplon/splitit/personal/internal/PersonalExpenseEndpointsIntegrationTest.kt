@@ -1,18 +1,25 @@
 package pl.damiankaplon.splitit.personal.internal
 
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import pl.damiankaplon.splitit.PLN
 import pl.damiankaplon.splitit.RollbackIntegrationTest
+import pl.damiankaplon.splitit.jsonBody
 import pl.damiankaplon.splitit.kernel.ExpenseData
 import pl.damiankaplon.splitit.kernel.UserId
+import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.CurrencyResponse
+import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.MergeTagsRequest
+import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.PersonalExpensePage
+import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.PersonalExpenseRequest
+import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.PersonalExpenseResponse
+import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.Source
+import pl.damiankaplon.splitit.rawJsonBody
+import pl.damiankaplon.splitit.strictResponseBody
 import java.time.Instant
 import java.util.UUID
 
@@ -29,32 +36,34 @@ class PersonalExpenseEndpointsIntegrationTest
 
         private fun createExpense(
             userId: String,
-            body: String,
-        ): String =
+            body: PersonalExpenseRequest,
+        ): UUID =
             mockMvc
                 .post("/personal/expenses") {
                     with(asUser(userId))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = body
+                    jsonBody(body)
                 }.andExpect { status { isCreated() } }
-                .andReturn()
-                .response.contentAsString
-                .let { Regex("\"id\":\"([^\"]+)\"").find(it)!!.groupValues[1] }
+                .strictResponseBody<PersonalExpenseResponse>()
+                .id
+
+        private fun tagsOf(userId: String): List<String> =
+            mockMvc
+                .get("/personal/tags") { with(asUser(userId)) }
+                .andExpect { status { isOk() } }
+                .strictResponseBody<List<String>>()
 
         private fun titles(
             userId: String,
             vararg params: Pair<String, String>,
-        ): List<String> {
-            val body =
-                mockMvc
-                    .get("/personal/expenses") {
-                        with(asUser(userId))
-                        params.forEach { (k, v) -> param(k, v) }
-                    }.andExpect { status { isOk() } }
-                    .andReturn()
-                    .response.contentAsString
-            return Regex("\"title\":\"([^\"]+)\"").findAll(body).map { it.groupValues[1] }.toList()
-        }
+        ): List<String> =
+            mockMvc
+                .get("/personal/expenses") {
+                    with(asUser(userId))
+                    params.forEach { (k, v) -> param(k, v) }
+                }.andExpect { status { isOk() } }
+                .strictResponseBody<PersonalExpensePage>()
+                .items
+                .map { it.title }
 
         @Test
         fun `user creates and reads a personal expense`() {
@@ -63,22 +72,22 @@ class PersonalExpenseEndpointsIntegrationTest
             val expenseId =
                 createExpense(
                     alice,
-                    """{"title":"Groceries","date":"2026-10-03T19:30:00Z","amount":12050,"currency":"eur","tag":"Food"}""",
+                    PersonalExpenseRequest("Groceries", Instant.parse("2026-10-03T19:30:00Z"), 12050, "eur", "Food"),
                 )
 
-            mockMvc
-                .get("/personal/expenses/$expenseId") { with(asUser(alice)) }
-                .andExpect {
-                    status { isOk() }
-                    jsonPath("$.title") { value("Groceries") }
-                    jsonPath("$.date") { value("2026-10-03T19:30:00Z") }
-                    jsonPath("$.amount") { value(12050) }
-                    jsonPath("$.currency.code") { value("EUR") }
-                    jsonPath("$.currency.minorUnits") { value(2) }
-                    jsonPath("$.tag") { value("Food") }
-                    jsonPath("$.source") { value("MANUAL") }
-                    jsonPath("$.project") { value(null) }
-                }
+            val read =
+                mockMvc
+                    .get("/personal/expenses/$expenseId") { with(asUser(alice)) }
+                    .andExpect { status { isOk() } }
+                    .strictResponseBody<PersonalExpenseResponse>()
+
+            assertThat(read.title).isEqualTo("Groceries")
+            assertThat(read.date).isEqualTo(Instant.parse("2026-10-03T19:30:00Z"))
+            assertThat(read.amount).isEqualTo(12050)
+            assertThat(read.currency).isEqualTo(CurrencyResponse("EUR", 2))
+            assertThat(read.tag).isEqualTo("Food")
+            assertThat(read.source).isEqualTo(Source.MANUAL)
+            assertThat(read.project).isNull()
         }
 
         @Test
@@ -97,14 +106,14 @@ class PersonalExpenseEndpointsIntegrationTest
                     ),
                 )
 
-            mockMvc
-                .get("/personal/expenses/${share.id}") { with(asUser(alice)) }
-                .andExpect {
-                    status { isOk() }
-                    jsonPath("$.source") { value("PROJECT") }
-                    jsonPath("$.project.projectId") { value(projectId.toString()) }
-                    jsonPath("$.project.projectExpenseId") { value(projectExpenseId.toString()) }
-                }
+            val read =
+                mockMvc
+                    .get("/personal/expenses/${share.id}") { with(asUser(alice)) }
+                    .andExpect { status { isOk() } }
+                    .strictResponseBody<PersonalExpenseResponse>()
+
+            assertThat(read.source).isEqualTo(Source.PROJECT)
+            assertThat(read.project).isEqualTo(PersonalExpenseResponse.Project(projectId, projectExpenseId))
         }
 
         @Test
@@ -121,8 +130,7 @@ class PersonalExpenseEndpointsIntegrationTest
                 mockMvc
                     .post("/personal/expenses") {
                         with(asUser(alice))
-                        contentType = MediaType.APPLICATION_JSON
-                        content = body
+                        rawJsonBody(body)
                     }.andExpect { status { isBadRequest() } }
             }
         }
@@ -131,20 +139,19 @@ class PersonalExpenseEndpointsIntegrationTest
         fun `users see only their own expenses`() {
             val alice = newUser()
             val bob = newUser()
-            createExpense(alice, """{"title":"Older","date":"2026-10-01T10:00:00Z","amount":100,"currency":"PLN"}""")
-            createExpense(alice, """{"title":"Newer","date":"2026-10-02T10:00:00Z","amount":200,"currency":"PLN"}""")
-            createExpense(bob, """{"title":"Bob's","date":"2026-10-02T10:00:00Z","amount":200,"currency":"PLN"}""")
+            createExpense(alice, PersonalExpenseRequest("Older", Instant.parse("2026-10-01T10:00:00Z"), 100, "PLN"))
+            createExpense(alice, PersonalExpenseRequest("Newer", Instant.parse("2026-10-02T10:00:00Z"), 200, "PLN"))
+            createExpense(bob, PersonalExpenseRequest("Bob's", Instant.parse("2026-10-02T10:00:00Z"), 200, "PLN"))
 
-            mockMvc
-                .get("/personal/expenses") { with(asUser(alice)) }
-                .andExpect {
-                    status { isOk() }
-                    jsonPath("$.items.length()") { value(2) }
-                    jsonPath("$.items[0].title") { value("Newer") }
-                    jsonPath("$.items[1].title") { value("Older") }
-                    jsonPath("$.totalElements") { value(2) }
-                    jsonPath("$.hasNext") { value(false) }
-                }
+            val listed =
+                mockMvc
+                    .get("/personal/expenses") { with(asUser(alice)) }
+                    .andExpect { status { isOk() } }
+                    .strictResponseBody<PersonalExpensePage>()
+
+            assertThat(listed.items.map { it.title }).containsExactly("Newer", "Older")
+            assertThat(listed.totalElements).isEqualTo(2)
+            assertThat(listed.hasNext).isFalse()
         }
 
         @Test
@@ -173,50 +180,40 @@ class PersonalExpenseEndpointsIntegrationTest
             val alice = newUser()
             createExpense(
                 alice,
-                """{"title":"Pizza dinner","date":"2026-10-01T19:00:00Z","amount":1,"currency":"PLN","tag":"Food"}""",
+                PersonalExpenseRequest("Pizza dinner", Instant.parse("2026-10-01T19:00:00Z"), 1, "PLN", "Food"),
             )
             createExpense(
                 alice,
-                """{"title":"Pizza lunch","date":"2026-10-03T12:00:00Z","amount":1,"currency":"PLN","tag":"Food"}""",
+                PersonalExpenseRequest("Pizza lunch", Instant.parse("2026-10-03T12:00:00Z"), 1, "PLN", "Food"),
             )
             createExpense(
                 alice,
-                """{"title":"Museum","date":"2026-10-02T10:00:00Z","amount":1,"currency":"PLN","tag":"Culture"}""",
+                PersonalExpenseRequest("Museum", Instant.parse("2026-10-02T10:00:00Z"), 1, "PLN", "Culture"),
             )
-            createExpense(alice, """{"title":"Taxi 100%","date":"2026-10-02T11:00:00Z","amount":1,"currency":"PLN"}""")
+            createExpense(alice, PersonalExpenseRequest("Taxi 100%", Instant.parse("2026-10-02T11:00:00Z"), 1, "PLN"))
 
-            assertEquals(listOf("Pizza lunch", "Pizza dinner"), titles(alice, "tag" to "food"))
-            assertEquals(listOf("Pizza lunch", "Pizza dinner"), titles(alice, "title" to "PIZZA"))
-            assertEquals(listOf("Taxi 100%"), titles(alice, "title" to "%"))
-            assertEquals(
-                listOf("Taxi 100%", "Museum"),
+            assertThat(titles(alice, "tag" to "food")).containsExactly("Pizza lunch", "Pizza dinner")
+            assertThat(titles(alice, "title" to "PIZZA")).containsExactly("Pizza lunch", "Pizza dinner")
+            assertThat(titles(alice, "title" to "%")).containsExactly("Taxi 100%")
+            assertThat(
                 titles(alice, "from" to "2026-10-02T00:00:00Z", "to" to "2026-10-02T23:59:59Z"),
-            )
-            assertEquals(4, titles(alice).size)
+            ).containsExactly("Taxi 100%", "Museum")
+            assertThat(titles(alice)).hasSize(4)
         }
 
         @Test
         fun `tags are reused case-insensitively and scoped to the user`() {
             val alice = newUser()
             val bob = newUser()
-            createExpense(alice, """{"title":"A","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN","tag":"Food"}""")
+            createExpense(alice, PersonalExpenseRequest("A", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN", "Food"))
             createExpense(
                 alice,
-                """{"title":"B","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN","tag":" food "}""",
+                PersonalExpenseRequest("B", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN", " food "),
             )
-            createExpense(alice, """{"title":"C","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN","tag":"Bars"}""")
+            createExpense(alice, PersonalExpenseRequest("C", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN", "Bars"))
 
-            mockMvc
-                .get("/personal/tags") { with(asUser(alice)) }
-                .andExpect {
-                    status { isOk() }
-                    jsonPath("$.length()") { value(2) }
-                    jsonPath("$[0]") { value("Bars") }
-                    jsonPath("$[1]") { value("Food") }
-                }
-            mockMvc
-                .get("/personal/tags") { with(asUser(bob)) }
-                .andExpect { jsonPath("$.length()") { value(0) } }
+            assertThat(tagsOf(alice)).containsExactly("Bars", "Food")
+            assertThat(tagsOf(bob)).isEmpty()
         }
 
         private fun mergeTags(
@@ -225,38 +222,32 @@ class PersonalExpenseEndpointsIntegrationTest
             to: String,
         ) = mockMvc.post("/personal/tags/merge") {
             with(asUser(userId))
-            contentType = MediaType.APPLICATION_JSON
-            content = """{"from":"$from","to":"$to"}"""
+            jsonBody(MergeTagsRequest(from, to))
         }
 
         @Test
         fun `merging tags moves the user's expenses only and drops the first tag`() {
             val alice = newUser()
             val bob = newUser()
-            createExpense(alice, """{"title":"A","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN","tag":"Food"}""")
-            createExpense(alice, """{"title":"B","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN","tag":"Bars"}""")
-            createExpense(bob, """{"title":"C","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN","tag":"Food"}""")
+            createExpense(alice, PersonalExpenseRequest("A", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN", "Food"))
+            createExpense(alice, PersonalExpenseRequest("B", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN", "Bars"))
+            createExpense(bob, PersonalExpenseRequest("C", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN", "Food"))
 
             mergeTags(alice, "Food", "Bars").andExpect { status { isNoContent() } }
 
-            assertEquals(listOf("B", "A"), titles(alice, "tag" to "Bars").sorted().reversed())
-            assertEquals(emptyList<String>(), titles(alice, "tag" to "Food"))
-            assertEquals(listOf("C"), titles(bob, "tag" to "Food"))
-            mockMvc
-                .get("/personal/tags") { with(asUser(alice)) }
-                .andExpect {
-                    jsonPath("$.length()") { value(1) }
-                    jsonPath("$[0]") { value("Bars") }
-                }
+            assertThat(titles(alice, "tag" to "Bars").sorted().reversed()).containsExactly("B", "A")
+            assertThat(titles(alice, "tag" to "Food")).isEmpty()
+            assertThat(titles(bob, "tag" to "Food")).containsExactly("C")
+            assertThat(tagsOf(alice)).containsExactly("Bars")
         }
 
         @Test
         fun `merging a tag into itself changes nothing and unknown tags are not found`() {
             val alice = newUser()
-            createExpense(alice, """{"title":"A","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN","tag":"Food"}""")
+            createExpense(alice, PersonalExpenseRequest("A", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN", "Food"))
 
             mergeTags(alice, "Food", "food").andExpect { status { isNoContent() } }
-            assertEquals(listOf("A"), titles(alice, "tag" to "Food"))
+            assertThat(titles(alice, "tag" to "Food")).containsExactly("A")
             mergeTags(alice, "Food", "Nope").andExpect { status { isNotFound() } }
         }
 
@@ -266,36 +257,35 @@ class PersonalExpenseEndpointsIntegrationTest
             val expenseId =
                 createExpense(
                     alice,
-                    """{"title":"Dinner","date":"2026-10-03T19:30:00Z","amount":100,"currency":"PLN","tag":"Food"}""",
+                    PersonalExpenseRequest("Dinner", Instant.parse("2026-10-03T19:30:00Z"), 100, "PLN", "Food"),
                 )
 
-            mockMvc
-                .put("/personal/expenses/$expenseId") {
-                    with(asUser(alice))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"title":"Lunch","date":"2026-10-04T12:00:00Z","amount":250,"currency":"JPY"}"""
-                }.andExpect {
-                    status { isOk() }
-                    jsonPath("$.title") { value("Lunch") }
-                    jsonPath("$.date") { value("2026-10-04T12:00:00Z") }
-                    jsonPath("$.amount") { value(250) }
-                    jsonPath("$.currency.code") { value("JPY") }
-                    jsonPath("$.currency.minorUnits") { value(0) }
-                    jsonPath("$.tag") { doesNotExist() }
-                }
+            val updated =
+                mockMvc
+                    .put("/personal/expenses/$expenseId") {
+                        with(asUser(alice))
+                        jsonBody(PersonalExpenseRequest("Lunch", Instant.parse("2026-10-04T12:00:00Z"), 250, "JPY"))
+                    }.andExpect { status { isOk() } }
+                    .strictResponseBody<PersonalExpenseResponse>()
+
+            assertThat(updated.title).isEqualTo("Lunch")
+            assertThat(updated.date).isEqualTo(Instant.parse("2026-10-04T12:00:00Z"))
+            assertThat(updated.amount).isEqualTo(250)
+            assertThat(updated.currency).isEqualTo(CurrencyResponse("JPY", 0))
+            assertThat(updated.tag).isNull()
         }
 
         @Test
         fun `user deletes their expense`() {
             val alice = newUser()
             val expenseId =
-                createExpense(alice, """{"title":"A","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN"}""")
+                createExpense(alice, PersonalExpenseRequest("A", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN"))
 
             mockMvc
                 .delete("/personal/expenses/$expenseId") { with(asUser(alice)) }
                 .andExpect { status { isNoContent() } }
 
-            assertFalse(expenses.existsById(UUID.fromString(expenseId)))
+            assertThat(expenses.existsById(expenseId)).isFalse()
             mockMvc
                 .get("/personal/expenses/$expenseId") { with(asUser(alice)) }
                 .andExpect { status { isNotFound() } }
@@ -305,7 +295,7 @@ class PersonalExpenseEndpointsIntegrationTest
         fun `another user's expense is not found`() {
             val alice = newUser()
             val expenseId =
-                createExpense(alice, """{"title":"A","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN"}""")
+                createExpense(alice, PersonalExpenseRequest("A", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN"))
             val stranger = asUser(newUser())
 
             mockMvc
@@ -314,13 +304,12 @@ class PersonalExpenseEndpointsIntegrationTest
             mockMvc
                 .put("/personal/expenses/$expenseId") {
                     with(stranger)
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"title":"Hacked","date":"2026-10-01T10:00:00Z","amount":1,"currency":"PLN"}"""
+                    jsonBody(PersonalExpenseRequest("Hacked", Instant.parse("2026-10-01T10:00:00Z"), 1, "PLN"))
                 }.andExpect { status { isNotFound() } }
             mockMvc
                 .delete("/personal/expenses/$expenseId") { with(stranger) }
                 .andExpect { status { isNotFound() } }
 
-            assertEquals(listOf("A"), titles(alice))
+            assertThat(titles(alice)).containsExactly("A")
         }
     }
