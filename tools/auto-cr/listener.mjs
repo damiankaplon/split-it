@@ -79,12 +79,13 @@ async function currentRepository() {
   return stdout.trim();
 }
 
+const STARTUP_FAILURE_EXPLANATIONS = {
+  ENOENT: (error) => `Could not run "${error.path}". Is it installed and on PATH in this terminal?`,
+  EADDRINUSE: () => 'The port is already in use. Set PR_REVIEWER_PORT=0 to let the system pick a free one.',
+};
+
 function failStartup(error) {
-  const reason =
-    error.code === 'ENOENT'
-      ? `Could not run "${error.path}". Is it installed and on PATH in this terminal?`
-      : error.message;
-  console.error(reason);
+  console.error((STARTUP_FAILURE_EXPLANATIONS[error.code] ?? ((e) => e.message))(error));
   process.exit(1);
 }
 
@@ -110,7 +111,7 @@ function forwardGithubEvents(repository, port, webhookSecret) {
 }
 
 async function main() {
-  const port = Number(process.env.PR_REVIEWER_PORT ?? DEFAULT_PORT);
+  const requestedPort = Number(process.env.PR_REVIEWER_PORT ?? DEFAULT_PORT);
   const webhookSecret = process.env.PR_REVIEWER_WEBHOOK_SECRET;
   const queues = {
     [TaskKind.SUPERVISE]: new PerPullRequestQueue(supervisePullRequest),
@@ -126,7 +127,9 @@ async function main() {
   });
   withJava(REPO_ROOT, process.env);
   const repository = await currentRepository();
-  listener.listen(port, '127.0.0.1', () => {
+  listener.on('error', failStartup);
+  listener.listen(requestedPort, '127.0.0.1', () => {
+    const { port } = listener.address();
     console.log(`PR reviewer listening on http://127.0.0.1:${port}`);
     forwardGithubEvents(repository, port, webhookSecret);
   });

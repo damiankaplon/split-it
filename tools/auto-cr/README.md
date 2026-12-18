@@ -33,7 +33,7 @@ Needs `gh` signed in as a repo admin (webhook forwarding requires it) and `claud
 
 | Variable | Meaning |
 | --- | --- |
-| `PR_REVIEWER_PORT` | Listener port, default `8788` |
+| `PR_REVIEWER_PORT` | Listener port, default `8788`. `0` lets the system pick a free port; the chosen port is printed on startup and handed to the forwarder |
 | `PR_REVIEWER_WEBHOOK_SECRET` | Shared secret; the listener checks `X-Hub-Signature-256` and passes the secret to the forwarder |
 | `CLAUDE_BIN` | Path to the `claude` executable if it is not on `PATH` |
 
