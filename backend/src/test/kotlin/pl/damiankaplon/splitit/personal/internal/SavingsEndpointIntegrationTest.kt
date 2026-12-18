@@ -1,10 +1,16 @@
 package pl.damiankaplon.splitit.personal.internal
 
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import pl.damiankaplon.splitit.RollbackIntegrationTest
+import pl.damiankaplon.splitit.jsonBody
+import pl.damiankaplon.splitit.personal.internal.IncomeController.IncomeRequest
+import pl.damiankaplon.splitit.personal.internal.IncomeController.SavingsResponse
+import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.PersonalExpenseRequest
+import pl.damiankaplon.splitit.strictResponseBody
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -14,12 +20,11 @@ class SavingsEndpointIntegrationTest : RollbackIntegrationTest() {
     private fun post(
         userId: String,
         path: String,
-        body: String,
+        body: Any,
     ) = mockMvc
         .post(path) {
             with(asUser(userId))
-            contentType = MediaType.APPLICATION_JSON
-            content = body
+            jsonBody(body)
         }.andExpect { status { isCreated() } }
 
     private fun income(
@@ -31,7 +36,7 @@ class SavingsEndpointIntegrationTest : RollbackIntegrationTest() {
     ) = post(
         userId,
         "/personal/incomes",
-        """{"title":"Salary","date":"${date}T08:00:00Z","delimiting":$delimiting,"amount":$amount,"currency":"$currency"}""",
+        IncomeRequest("Salary", Instant.parse("${date}T08:00:00Z"), delimiting, amount, currency),
     )
 
     private fun expense(
@@ -42,8 +47,19 @@ class SavingsEndpointIntegrationTest : RollbackIntegrationTest() {
     ) = post(
         userId,
         "/personal/expenses",
-        """{"title":"Spend","date":"${date}T12:00:00Z","amount":$amount,"currency":"$currency"}""",
+        PersonalExpenseRequest("Spend", Instant.parse("${date}T12:00:00Z"), amount, currency),
     )
+
+    private fun savingsOf(
+        userId: String,
+        vararg params: Pair<String, String>,
+    ): List<SavingsResponse> =
+        mockMvc
+            .get("/personal/savings") {
+                with(asUser(userId))
+                params.forEach { (k, v) -> param(k, v) }
+            }.andExpect { status { isOk() } }
+            .strictResponseBody<List<SavingsResponse>>()
 
     @Test
     fun `savings are grouped by currency and delimiting incomes`() {
@@ -56,18 +72,11 @@ class SavingsEndpointIntegrationTest : RollbackIntegrationTest() {
         expense(alice, today.minusDays(40), 2500, "PLN")
         expense(alice, today.minusDays(10), 500, "PLN")
 
-        mockMvc
-            .get("/personal/savings") { with(asUser(alice)) }
-            .andExpect {
-                status { isOk() }
-                jsonPath("$.length()") { value(3) }
-                jsonPath("$[0].currency.code") { value("EUR") }
-                jsonPath("$[0].saved") { value(9000) }
-                jsonPath("$[1].currency.code") { value("PLN") }
-                jsonPath("$[1].saved") { value(19500) }
-                jsonPath("$[1].end") { doesNotExist() }
-                jsonPath("$[2].saved") { value(7500) }
-            }
+        val savings = savingsOf(alice)
+
+        assertThat(savings.map { it.currency.code }).containsExactly("EUR", "PLN", "PLN")
+        assertThat(savings.map { it.saved }).containsExactly(9000L, 19500L, 7500L)
+        assertThat(savings[1].end).isNull()
     }
 
     @Test
@@ -77,16 +86,7 @@ class SavingsEndpointIntegrationTest : RollbackIntegrationTest() {
         income(alice, today.minusYears(3), true, 10000, "PLN")
         income(alice, today.minusYears(2), true, 10000, "PLN")
 
-        mockMvc
-            .get("/personal/savings") { with(asUser(alice)) }
-            .andExpect {
-                jsonPath("$.length()") { value(1) }
-                jsonPath("$[0].start") { exists() }
-            }
-        mockMvc
-            .get("/personal/savings") {
-                with(asUser(alice))
-                param("from", "${today.minusYears(4)}T00:00:00Z")
-            }.andExpect { jsonPath("$.length()") { value(2) } }
+        assertThat(savingsOf(alice)).hasSize(1)
+        assertThat(savingsOf(alice, "from" to "${today.minusYears(4)}T00:00:00Z")).hasSize(2)
     }
 }

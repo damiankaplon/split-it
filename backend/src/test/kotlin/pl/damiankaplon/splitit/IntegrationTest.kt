@@ -31,8 +31,6 @@ abstract class IntegrationTest {
         id: String,
         username: String = id,
     ) = jwt().jwt { it.subject(id).claim("preferred_username", username) }
-
-    protected fun idOf(response: String) = Regex("\"id\":\"([^\"]+)\"").find(response)!!.groupValues[1]
 }
 
 /**

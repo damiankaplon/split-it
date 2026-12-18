@@ -1,12 +1,19 @@
 package pl.damiankaplon.splitit.project.settlement
 
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import pl.damiankaplon.splitit.RollbackIntegrationTest
+import pl.damiankaplon.splitit.jsonBody
 import pl.damiankaplon.splitit.project.internal.Project
+import pl.damiankaplon.splitit.project.internal.settlement.Settlement
+import pl.damiankaplon.splitit.project.internal.settlement.SettlementController.SettlementRequest
+import pl.damiankaplon.splitit.project.internal.settlement.SettlementController.SettlementResponse
+import pl.damiankaplon.splitit.rawJsonBody
+import pl.damiankaplon.splitit.strictResponseBody
+import java.util.UUID
 
 /**
  * The settlement workflow. What a confirmed settlement does to the debts is
@@ -21,38 +28,46 @@ class SettlementEndpointsIntegrationTest : RollbackIntegrationTest() {
     private fun requestSettlement(
         project: Project,
         debtorId: String,
-        body: String,
+        body: SettlementRequest,
     ) = mockMvc.post("/projects/${project.id}/settlements") {
         with(asUser(debtorId))
-        contentType = MediaType.APPLICATION_JSON
-        content = body
+        jsonBody(body)
     }
 
-    private fun ResultActionsDsl.settlementId(): String =
-        andReturn().response.contentAsString.let { Regex("\"id\":\"([^\"]+)\"").find(it)!!.groupValues[1] }
+    private fun ResultActionsDsl.settlementId(): UUID = strictResponseBody<SettlementResponse>().id
 
     private fun resolve(
-        settlementId: String,
+        settlementId: UUID,
         action: String,
         userId: String,
     ) = mockMvc.post("/settlements/$settlementId/$action") { with(asUser(userId)) }
+
+    private fun pendingIds(
+        project: Project,
+        userId: String,
+    ): List<UUID> =
+        mockMvc
+            .get("/projects/${project.id}/settlements") { with(asUser(userId)) }
+            .andExpect { status { isOk() } }
+            .strictResponseBody<List<SettlementResponse>>()
+            .map { it.id }
 
     @Test
     fun `a settlement is pending until the creditor confirms it`() {
         val project = aliceAndBob()
 
-        val id =
-            requestSettlement(project, "bob-id", """{"creditorId":"alice-id","amount":4000}""")
-                .andExpect {
-                    status { isCreated() }
-                    jsonPath("$.amount") { value(4000) }
-                    jsonPath("$.status") { value("PENDING") }
-                }.settlementId()
+        val requested =
+            requestSettlement(project, "bob-id", SettlementRequest("alice-id", 4000))
+                .andExpect { status { isCreated() } }
+                .strictResponseBody<SettlementResponse>()
+        assertThat(requested.amount).isEqualTo(4000)
+        assertThat(requested.status).isEqualTo(Settlement.Status.PENDING)
 
-        resolve(id, "confirm", "alice-id").andExpect {
-            status { isOk() }
-            jsonPath("$.status") { value("CONFIRMED") }
-        }
+        val confirmed =
+            resolve(requested.id, "confirm", "alice-id")
+                .andExpect { status { isOk() } }
+                .strictResponseBody<SettlementResponse>()
+        assertThat(confirmed.status).isEqualTo(Settlement.Status.CONFIRMED)
     }
 
     @Test
@@ -60,53 +75,46 @@ class SettlementEndpointsIntegrationTest : RollbackIntegrationTest() {
         val project = aliceAndBob()
 
         val rejected =
-            requestSettlement(project, "bob-id", """{"creditorId":"alice-id","amount":4000}""").settlementId()
-        resolve(rejected, "reject", "alice-id").andExpect {
-            status { isOk() }
-            jsonPath("$.status") { value("REJECTED") }
-        }
+            requestSettlement(project, "bob-id", SettlementRequest("alice-id", 4000)).settlementId()
+        val rejectedResponse =
+            resolve(rejected, "reject", "alice-id")
+                .andExpect { status { isOk() } }
+                .strictResponseBody<SettlementResponse>()
+        assertThat(rejectedResponse.status).isEqualTo(Settlement.Status.REJECTED)
         val cancelled =
-            requestSettlement(project, "bob-id", """{"creditorId":"alice-id","amount":4000}""").settlementId()
-        resolve(cancelled, "cancel", "bob-id").andExpect {
-            status { isOk() }
-            jsonPath("$.status") { value("CANCELLED") }
-        }
+            requestSettlement(project, "bob-id", SettlementRequest("alice-id", 4000)).settlementId()
+        val cancelledResponse =
+            resolve(cancelled, "cancel", "bob-id")
+                .andExpect { status { isOk() } }
+                .strictResponseBody<SettlementResponse>()
+        assertThat(cancelledResponse.status).isEqualTo(Settlement.Status.CANCELLED)
     }
 
     @Test
     fun `only both sides see the pending settlement`() {
         val project = aliceAndBob()
         testData.addMember(project, "settlement-dave-id", "dave")
-        val id = requestSettlement(project, "bob-id", """{"creditorId":"alice-id","amount":4000}""").settlementId()
+        val id = requestSettlement(project, "bob-id", SettlementRequest("alice-id", 4000)).settlementId()
         // A pending settlement in another project of the same members is not listed
         val otherProject = aliceAndBob()
         requestSettlement(
             otherProject,
             "bob-id",
-            """{"creditorId":"alice-id","amount":4000}""",
+            SettlementRequest("alice-id", 4000),
         ).andExpect { status { isCreated() } }
 
         listOf("alice-id", "bob-id").forEach { user ->
-            mockMvc.get("/projects/${project.id}/settlements") { with(asUser(user)) }.andExpect {
-                status { isOk() }
-                jsonPath("$.length()") { value(1) }
-                jsonPath("$[0].id") { value(id) }
-            }
+            assertThat(pendingIds(project, user)).containsExactly(id)
         }
-        mockMvc.get("/projects/${project.id}/settlements") { with(asUser("settlement-dave-id")) }.andExpect {
-            status { isOk() }
-            jsonPath("$.length()") { value(0) }
-        }
+        assertThat(pendingIds(project, "settlement-dave-id")).isEmpty()
         resolve(id, "confirm", "alice-id")
-        mockMvc
-            .get("/projects/${project.id}/settlements") { with(asUser("bob-id")) }
-            .andExpect { jsonPath("$.length()") { value(0) } }
+        assertThat(pendingIds(project, "bob-id")).isEmpty()
     }
 
     @Test
     fun `only the creditor confirms or rejects and only the debtor cancels`() {
         val project = aliceAndBob()
-        val id = requestSettlement(project, "bob-id", """{"creditorId":"alice-id","amount":4000}""").settlementId()
+        val id = requestSettlement(project, "bob-id", SettlementRequest("alice-id", 4000)).settlementId()
 
         // Settlements are looked up together with the party entitled to the action, so others don't find them
         resolve(id, "confirm", "bob-id").andExpect { status { isNotFound() } }
@@ -122,31 +130,34 @@ class SettlementEndpointsIntegrationTest : RollbackIntegrationTest() {
         requestSettlement(
             project,
             "bob-id",
-            """{"creditorId":"alice-id","amount":4000}""",
+            SettlementRequest("alice-id", 4000),
         ).andExpect { status { isCreated() } }
         requestSettlement(
             project,
             "bob-id",
-            """{"creditorId":"alice-id","amount":4000}""",
+            SettlementRequest("alice-id", 4000),
         ).andExpect { status { isConflict() } }
-        requestSettlement(project, "bob-id", """{"creditorId":"alice-id","amount":0}""")
+        requestSettlement(project, "bob-id", SettlementRequest("alice-id", 0))
             .andExpect { status { isBadRequest() } }
-        requestSettlement(project, "bob-id", """{"creditorId":"alice-id"}""")
-            .andExpect { status { isBadRequest() } }
+        mockMvc
+            .post("/projects/${project.id}/settlements") {
+                with(asUser("bob-id"))
+                rawJsonBody("""{"creditorId":"alice-id"}""")
+            }.andExpect { status { isBadRequest() } }
     }
 
     @Test
     fun `a pending settlement blocks only another one between the same debtor and creditor`() {
         val project = projectWith("alice-id", "bob-id", "carol-id")
 
-        requestSettlement(project, "bob-id", """{"creditorId":"alice-id","amount":1000}""")
+        requestSettlement(project, "bob-id", SettlementRequest("alice-id", 1000))
             .andExpect { status { isCreated() } }
 
         // Another debtor can pay the same creditor
-        requestSettlement(project, "carol-id", """{"creditorId":"alice-id","amount":1000}""")
+        requestSettlement(project, "carol-id", SettlementRequest("alice-id", 1000))
             .andExpect { status { isCreated() } }
         // The same debtor can pay another creditor
-        requestSettlement(project, "bob-id", """{"creditorId":"carol-id","amount":1000}""")
+        requestSettlement(project, "bob-id", SettlementRequest("carol-id", 1000))
             .andExpect { status { isCreated() } }
     }
 
@@ -154,7 +165,7 @@ class SettlementEndpointsIntegrationTest : RollbackIntegrationTest() {
     fun `any member can pay any other member`() {
         val project = projectWith("alice-id", "bob-id", "carol-id")
 
-        val id = requestSettlement(project, "bob-id", """{"creditorId":"carol-id","amount":1000}""").settlementId()
+        val id = requestSettlement(project, "bob-id", SettlementRequest("carol-id", 1000)).settlementId()
 
         resolve(id, "confirm", "carol-id").andExpect { status { isOk() } }
     }
@@ -163,22 +174,18 @@ class SettlementEndpointsIntegrationTest : RollbackIntegrationTest() {
     fun `payments are only between members of the project`() {
         val project = aliceAndBob()
 
-        requestSettlement(project, "bob-id", """{"creditorId":"stranger-id","amount":1000}""")
+        requestSettlement(project, "bob-id", SettlementRequest("stranger-id", 1000))
             .andExpect { status { isBadRequest() } }
-        requestSettlement(project, "stranger-id", """{"creditorId":"alice-id","amount":1000}""")
+        requestSettlement(project, "stranger-id", SettlementRequest("alice-id", 1000))
             .andExpect { status { isForbidden() } }
     }
 
     @Test
     fun `non-members cannot see nor resolve settlements`() {
         val project = aliceAndBob()
-        val id = requestSettlement(project, "bob-id", """{"creditorId":"alice-id","amount":4000}""").settlementId()
-        val stranger = asUser("stranger-id")
+        val id = requestSettlement(project, "bob-id", SettlementRequest("alice-id", 4000)).settlementId()
 
-        mockMvc.get("/projects/${project.id}/settlements") { with(stranger) }.andExpect {
-            status { isOk() }
-            jsonPath("$.length()") { value(0) }
-        }
+        assertThat(pendingIds(project, "stranger-id")).isEmpty()
         resolve(id, "confirm", "stranger-id").andExpect { status { isNotFound() } }
     }
 }

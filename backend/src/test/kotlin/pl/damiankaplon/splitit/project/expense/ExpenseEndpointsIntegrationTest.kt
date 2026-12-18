@@ -1,18 +1,26 @@
 package pl.damiankaplon.splitit.project.expense
 
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import pl.damiankaplon.splitit.RollbackIntegrationTest
+import pl.damiankaplon.splitit.jsonBody
 import pl.damiankaplon.splitit.project.internal.Project
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpensePage
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpensePagePosition
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpenseRequest
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpenseResponse
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpenseTotal
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.MergeTagsRequest
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseRepository
+import pl.damiankaplon.splitit.project.internal.expense.TagTotal
+import pl.damiankaplon.splitit.rawJsonBody
+import pl.damiankaplon.splitit.strictResponseBody
+import java.time.Instant
 import java.util.UUID
 
 class ExpenseEndpointsIntegrationTest
@@ -26,27 +34,26 @@ class ExpenseEndpointsIntegrationTest
         fun `member creates and reads an expense`() {
             val project = projectWithMember("alice-id")
 
-            val expenseId =
+            val created =
                 mockMvc
                     .post("/projects/${project.id}/expenses") {
                         with(asUser("alice-id"))
-                        contentType = MediaType.APPLICATION_JSON
-                        content = """{"title":"Dinner","date":"2026-10-03T19:30:00Z","amount":12050,"tag":"Food"}"""
+                        jsonBody(ExpenseRequest("Dinner", Instant.parse("2026-10-03T19:30:00Z"), 12050, "Food"))
                     }.andExpect { status { isCreated() } }
-                    .andReturn()
-                    .response.contentAsString
-                    .let(::idOf)
+                    .strictResponseBody<ExpenseResponse>()
 
-            mockMvc
-                .get("/projects/${project.id}/expenses/$expenseId") { with(asUser("alice-id")) }
-                .andExpect {
-                    status { isOk() }
-                    jsonPath("$.title") { value("Dinner") }
-                    jsonPath("$.date") { value("2026-10-03T19:30:00Z") }
-                    jsonPath("$.amount") { value(12050) }
-                    jsonPath("$.tag") { value("Food") }
-                    jsonPath("$.createdBy") { value("alice-id") }
-                }
+            val read =
+                mockMvc
+                    .get("/projects/${project.id}/expenses/${created.id}") { with(asUser("alice-id")) }
+                    .andExpect { status { isOk() } }
+                    .strictResponseBody<ExpenseResponse>()
+
+            assertThat(read).isEqualTo(created)
+            assertThat(read.title).isEqualTo("Dinner")
+            assertThat(read.date).isEqualTo(Instant.parse("2026-10-03T19:30:00Z"))
+            assertThat(read.amount).isEqualTo(12050)
+            assertThat(read.tag).isEqualTo("Food")
+            assertThat(read.createdBy).isEqualTo("alice-id")
         }
 
         @Test
@@ -55,46 +62,39 @@ class ExpenseEndpointsIntegrationTest
             testData.addMember(project, "bob-id")
             val expenseId = testData.createExpense(project, "alice-id", amount = 1000)
 
-            fun sharesOf(response: String) =
-                Regex("\"userId\":\"([^\"]+)\",\"amount\":(\\d+)")
-                    .findAll(response)
-                    .associate { it.groupValues[1] to it.groupValues[2].toInt() }
-
             val shown =
                 mockMvc
                     .get("/projects/${project.id}/expenses/$expenseId") { with(asUser("alice-id")) }
-                    .andExpect { jsonPath("$.shares.length()") { value(2) } }
-                    .andReturn()
-                    .response.contentAsString
+                    .strictResponseBody<ExpenseResponse>()
             val listed =
                 mockMvc
                     .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
-                    .andExpect { jsonPath("$.items[0].shares.length()") { value(2) } }
-                    .andReturn()
-                    .response.contentAsString
+                    .strictResponseBody<ExpensePage>()
+                    .items
+                    .single()
 
-            assertEquals(mapOf("alice-id" to 500, "bob-id" to 500), sharesOf(shown))
-            assertEquals(sharesOf(shown), sharesOf(listed))
+            assertThat(shown.shares.associate { it.userId to it.amount }).isEqualTo(mapOf("alice-id" to 500, "bob-id" to 500))
+            assertThat(listed.shares).isEqualTo(shown.shares)
         }
 
         @Test
         fun `tag is optional`() {
             val project = projectWithMember("alice-id")
 
-            val expenseId =
+            val created =
                 mockMvc
                     .post("/projects/${project.id}/expenses") {
                         with(asUser("alice-id"))
-                        contentType = MediaType.APPLICATION_JSON
-                        content = """{"title":"Taxi","date":"2026-10-03T10:00:00Z","amount":3000}"""
+                        jsonBody(ExpenseRequest("Taxi", Instant.parse("2026-10-03T10:00:00Z"), 3000))
                     }.andExpect { status { isCreated() } }
-                    .andReturn()
-                    .response.contentAsString
-                    .let(::idOf)
+                    .strictResponseBody<ExpenseResponse>()
 
-            mockMvc
-                .get("/projects/${project.id}/expenses/$expenseId") { with(asUser("alice-id")) }
-                .andExpect { jsonPath("$.tag") { doesNotExist() } }
+            val read =
+                mockMvc
+                    .get("/projects/${project.id}/expenses/${created.id}") { with(asUser("alice-id")) }
+                    .strictResponseBody<ExpenseResponse>()
+
+            assertThat(read.tag).isNull()
         }
 
         @Test
@@ -104,15 +104,13 @@ class ExpenseEndpointsIntegrationTest
             mockMvc
                 .post("/projects/${project.id}/expenses") {
                     with(asUser("alice-id"))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"title":" ","date":"2026-10-03T10:00:00Z","amount":3000}"""
+                    jsonBody(ExpenseRequest(" ", Instant.parse("2026-10-03T10:00:00Z"), 3000))
                 }.andExpect { status { isBadRequest() } }
 
             mockMvc
                 .post("/projects/${project.id}/expenses") {
                     with(asUser("alice-id"))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"title":"Taxi","amount":3000}"""
+                    rawJsonBody("""{"title":"Taxi","amount":3000}""")
                 }.andExpect { status { isBadRequest() } }
         }
 
@@ -122,17 +120,16 @@ class ExpenseEndpointsIntegrationTest
             testData.createExpense(project, "alice-id", "Older", "2026-10-01T10:00:00Z", 100)
             testData.createExpense(project, "alice-id", "Newer", "2026-10-02T10:00:00Z", 200)
 
-            mockMvc
-                .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
-                .andExpect {
-                    status { isOk() }
-                    jsonPath("$.items.length()") { value(2) }
-                    jsonPath("$.items[0].title") { value("Newer") }
-                    jsonPath("$.items[1].title") { value("Older") }
-                    jsonPath("$.page") { value(0) }
-                    jsonPath("$.totalElements") { value(2) }
-                    jsonPath("$.hasNext") { value(false) }
-                }
+            val listed =
+                mockMvc
+                    .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
+                    .andExpect { status { isOk() } }
+                    .strictResponseBody<ExpensePage>()
+
+            assertThat(listed.items.map { it.title }).containsExactly("Newer", "Older")
+            assertThat(listed.page).isEqualTo(0)
+            assertThat(listed.totalElements).isEqualTo(2)
+            assertThat(listed.hasNext).isFalse()
         }
 
         @Test
@@ -146,26 +143,24 @@ class ExpenseEndpointsIntegrationTest
 
             val seen =
                 (0..2).flatMap { page ->
-                    val body =
+                    val listed =
                         mockMvc
                             .get("/projects/${project.id}/expenses") {
                                 with(asUser("alice-id"))
                                 param("page", "$page")
                                 param("size", "2")
-                            }.andExpect {
-                                status { isOk() }
-                                jsonPath("$.page") { value(page) }
-                                jsonPath("$.totalElements") { value(5) }
-                                jsonPath("$.totalPages") { value(3) }
-                                jsonPath("$.hasNext") { value(page < 2) }
-                            }.andReturn()
-                            .response.contentAsString
-                    Regex("\"title\":\"([^\"]+)\"").findAll(body).map { it.groupValues[1] }.toList()
+                            }.andExpect { status { isOk() } }
+                            .strictResponseBody<ExpensePage>()
+                    assertThat(listed.page).isEqualTo(page)
+                    assertThat(listed.totalElements).isEqualTo(5)
+                    assertThat(listed.totalPages).isEqualTo(3)
+                    assertThat(listed.hasNext).isEqualTo(page < 2)
+                    listed.items.map { it.title }
                 }
 
-            assertEquals(5, seen.toSet().size)
-            assertEquals(listOf("E0", "E3", "E4"), seen.filter { it in setOf("E0", "E3", "E4") })
-            assertEquals(setOf("E1", "E2"), seen.subList(1, 3).toSet())
+            assertThat(seen.toSet()).hasSize(5)
+            assertThat(seen.filter { it in setOf("E0", "E3", "E4") }).containsExactly("E0", "E3", "E4")
+            assertThat(seen.subList(1, 3).toSet()).isEqualTo(setOf("E1", "E2"))
         }
 
         private fun locatedPage(
@@ -179,24 +174,23 @@ class ExpenseEndpointsIntegrationTest
                     param("expenseId", "$expenseId")
                     param("size", "$size")
                 }.andExpect { status { isOk() } }
-                .andReturn()
-                .response.contentAsString
-                .let { Regex("\"page\":(\\d+)").find(it)!!.groupValues[1].toInt() }
+                .strictResponseBody<ExpensePagePosition>()
+                .page
 
         private fun listedIds(
             projectId: UUID,
             page: Int,
             size: Int,
-        ): List<String> =
+        ): List<UUID> =
             mockMvc
                 .get("/projects/$projectId/expenses") {
                     with(asUser("alice-id"))
                     param("page", "$page")
                     param("size", "$size")
                 }.andExpect { status { isOk() } }
-                .andReturn()
-                .response.contentAsString
-                .let { body -> Regex("\"id\":\"([^\"]+)\"").findAll(body).map { it.groupValues[1] }.toList() }
+                .strictResponseBody<ExpensePage>()
+                .items
+                .map { it.id }
 
         @Test
         fun `located page of an expense lists that expense`() {
@@ -210,7 +204,7 @@ class ExpenseEndpointsIntegrationTest
 
             ids.forEach { id ->
                 val page = locatedPage(project.id, id, size)
-                assertTrue(id.toString() in listedIds(project.id, page, size), "expense $id not on located page $page")
+                assertThat(listedIds(project.id, page, size)).describedAs("located page $page").contains(id)
             }
         }
 
@@ -278,32 +272,24 @@ class ExpenseEndpointsIntegrationTest
             testData.createExpense(project, "alice-id", "Museum", "2026-10-02T10:00:00Z", 1, "Culture")
             testData.createExpense(project, "alice-id", "Taxi 100%", "2026-10-02T11:00:00Z", 1)
 
-            fun titles(vararg params: Pair<String, String>): List<String> {
-                val body =
-                    mockMvc
-                        .get("/projects/${project.id}/expenses") {
-                            with(asUser("alice-id"))
-                            params.forEach { (k, v) -> param(k, v) }
-                        }.andExpect { status { isOk() } }
-                        .andReturn()
-                        .response.contentAsString
-                return Regex("\"title\":\"([^\"]+)\"").findAll(body).map { it.groupValues[1] }.toList()
-            }
+            fun titles(vararg params: Pair<String, String>): List<String> =
+                mockMvc
+                    .get("/projects/${project.id}/expenses") {
+                        with(asUser("alice-id"))
+                        params.forEach { (k, v) -> param(k, v) }
+                    }.andExpect { status { isOk() } }
+                    .strictResponseBody<ExpensePage>()
+                    .items
+                    .map { it.title }
 
-            assertEquals(listOf("Pizza lunch", "Pizza dinner"), titles("tag" to "food"))
-            assertEquals(listOf("Pizza lunch", "Pizza dinner"), titles("title" to "PIZZA"))
+            assertThat(titles("tag" to "food")).containsExactly("Pizza lunch", "Pizza dinner")
+            assertThat(titles("title" to "PIZZA")).containsExactly("Pizza lunch", "Pizza dinner")
             // LIKE wildcards in the input are matched literally
-            assertEquals(listOf("Taxi 100%"), titles("title" to "%"))
-            assertEquals(emptyList<String>(), titles("title" to "_"))
-            assertEquals(
-                listOf("Taxi 100%", "Museum"),
-                titles("from" to "2026-10-02T00:00:00Z", "to" to "2026-10-02T23:59:59Z"),
-            )
-            assertEquals(
-                listOf("Pizza lunch"),
-                titles("tag" to "Food", "from" to "2026-10-02T00:00:00Z"),
-            )
-            assertEquals(4, titles().size)
+            assertThat(titles("title" to "%")).containsExactly("Taxi 100%")
+            assertThat(titles("title" to "_")).isEmpty()
+            assertThat(titles("from" to "2026-10-02T00:00:00Z", "to" to "2026-10-02T23:59:59Z")).containsExactly("Taxi 100%", "Museum")
+            assertThat(titles("tag" to "Food", "from" to "2026-10-02T00:00:00Z")).containsExactly("Pizza lunch")
+            assertThat(titles()).hasSize(4)
         }
 
         @Test
@@ -313,17 +299,18 @@ class ExpenseEndpointsIntegrationTest
             testData.createExpense(project, "alice-id", "B", "2026-10-01T10:00:00Z", 1, " food ")
             testData.createExpense(project, "alice-id", "C", "2026-10-01T10:00:00Z", 1, "Bars")
 
-            mockMvc
-                .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
-                .andExpect {
-                    status { isOk() }
-                    jsonPath("$.length()") { value(2) }
-                    jsonPath("$[0]") { value("Bars") }
-                    jsonPath("$[1]") { value("Food") }
-                }
-            mockMvc
-                .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
-                .andExpect { jsonPath("$.items[?(@.title == 'B')].tag") { value("Food") } }
+            val tags =
+                mockMvc
+                    .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
+                    .andExpect { status { isOk() } }
+                    .strictResponseBody<List<String>>()
+            val listed =
+                mockMvc
+                    .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
+                    .strictResponseBody<ExpensePage>()
+
+            assertThat(tags).containsExactly("Bars", "Food")
+            assertThat(listed.items.single { it.title == "B" }.tag).isEqualTo("Food")
         }
 
         @Test
@@ -336,24 +323,20 @@ class ExpenseEndpointsIntegrationTest
             mockMvc
                 .post("/projects/${project.id}/tags/merge") {
                     with(asUser("alice-id"))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"from":"Food","to":"Bars"}"""
+                    jsonBody(MergeTagsRequest("Food", "Bars"))
                 }.andExpect { status { isNoContent() } }
 
-            mockMvc
-                .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
-                .andExpect {
-                    jsonPath("$.items[?(@.title == 'A')].tag") { value("Bars") }
-                    jsonPath("$.items[?(@.title == 'B')].tag") { value("Bars") }
-                    jsonPath("$.items[?(@.title == 'C')].tag") { value("Other") }
-                }
-            mockMvc
-                .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
-                .andExpect {
-                    jsonPath("$.length()") { value(2) }
-                    jsonPath("$[0]") { value("Bars") }
-                    jsonPath("$[1]") { value("Other") }
-                }
+            val listed =
+                mockMvc
+                    .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
+                    .strictResponseBody<ExpensePage>()
+            val tags =
+                mockMvc
+                    .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
+                    .strictResponseBody<List<String>>()
+
+            assertThat(listed.items.associate { it.title to it.tag }).isEqualTo(mapOf("A" to "Bars", "B" to "Bars", "C" to "Other"))
+            assertThat(tags).containsExactly("Bars", "Other")
         }
 
         @Test
@@ -364,13 +347,15 @@ class ExpenseEndpointsIntegrationTest
             mockMvc
                 .post("/projects/${project.id}/tags/merge") {
                     with(asUser("alice-id"))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"from":"Food","to":"food"}"""
+                    jsonBody(MergeTagsRequest("Food", "food"))
                 }.andExpect { status { isNoContent() } }
 
-            mockMvc
-                .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
-                .andExpect { jsonPath("$.length()") { value(1) } }
+            val tags =
+                mockMvc
+                    .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
+                    .strictResponseBody<List<String>>()
+
+            assertThat(tags).hasSize(1)
         }
 
         @Test
@@ -381,14 +366,12 @@ class ExpenseEndpointsIntegrationTest
             mockMvc
                 .post("/projects/${project.id}/tags/merge") {
                     with(asUser("alice-id"))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"from":"Food","to":"Nope"}"""
+                    jsonBody(MergeTagsRequest("Food", "Nope"))
                 }.andExpect { status { isNotFound() } }
             mockMvc
                 .post("/projects/${project.id}/tags/merge") {
                     with(asUser("mallory-id"))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"from":"Food","to":"Nope"}"""
+                    jsonBody(MergeTagsRequest("Food", "Nope"))
                 }.andExpect { status { isForbidden() } }
         }
 
@@ -398,9 +381,12 @@ class ExpenseEndpointsIntegrationTest
             val paris = projectWithMember("alice-id")
             testData.createExpense(rome, "alice-id", "A", "2026-10-01T10:00:00Z", 1, "Food")
 
-            mockMvc
-                .get("/projects/${paris.id}/tags") { with(asUser("alice-id")) }
-                .andExpect { jsonPath("$.length()") { value(0) } }
+            val tags =
+                mockMvc
+                    .get("/projects/${paris.id}/tags") { with(asUser("alice-id")) }
+                    .strictResponseBody<List<String>>()
+
+            assertThat(tags).isEmpty()
         }
 
         @Test
@@ -409,23 +395,25 @@ class ExpenseEndpointsIntegrationTest
             testData.addMember(project, "bob-id", "bob")
             val expenseId = testData.createExpense(project, "alice-id", "Dinner", "2026-10-03T19:30:00Z", 100, "Food")
 
-            mockMvc
-                .put("/projects/${project.id}/expenses/$expenseId") {
-                    with(asUser("bob-id"))
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"title":"Lunch","date":"2026-10-04T12:00:00Z","amount":250}"""
-                }.andExpect {
-                    status { isOk() }
-                    jsonPath("$.title") { value("Lunch") }
-                    jsonPath("$.date") { value("2026-10-04T12:00:00Z") }
-                    jsonPath("$.amount") { value(250) }
-                    jsonPath("$.tag") { doesNotExist() }
-                }
+            val updated =
+                mockMvc
+                    .put("/projects/${project.id}/expenses/$expenseId") {
+                        with(asUser("bob-id"))
+                        jsonBody(ExpenseRequest("Lunch", Instant.parse("2026-10-04T12:00:00Z"), 250))
+                    }.andExpect { status { isOk() } }
+                    .strictResponseBody<ExpenseResponse>()
+
+            assertThat(updated.title).isEqualTo("Lunch")
+            assertThat(updated.date).isEqualTo(Instant.parse("2026-10-04T12:00:00Z"))
+            assertThat(updated.amount).isEqualTo(250)
+            assertThat(updated.tag).isNull()
 
             // The previously used tag stays available in the drop-down
-            mockMvc
-                .get("/projects/${project.id}/tags") { with(asUser("bob-id")) }
-                .andExpect { jsonPath("$[0]") { value("Food") } }
+            val tags =
+                mockMvc
+                    .get("/projects/${project.id}/tags") { with(asUser("bob-id")) }
+                    .strictResponseBody<List<String>>()
+            assertThat(tags).containsExactly("Food")
         }
 
         @Test
@@ -433,20 +421,22 @@ class ExpenseEndpointsIntegrationTest
             val project = projectWithMember("alice-id")
             val other = projectWithMember("alice-id")
 
-            mockMvc
-                .get("/projects/${project.id}/expenses/total") { with(asUser("alice-id")) }
-                .andExpect { jsonPath("$.total") { value(0) } }
+            val empty =
+                mockMvc
+                    .get("/projects/${project.id}/expenses/total") { with(asUser("alice-id")) }
+                    .strictResponseBody<ExpenseTotal>()
+            assertThat(empty).isEqualTo(ExpenseTotal(0))
 
             testData.createExpense(project, "alice-id", "A", "2026-10-01T10:00:00Z", 2000000000)
             testData.createExpense(project, "alice-id", "B", "2026-10-02T10:00:00Z", 2000000000, "Food")
             testData.createExpense(other, "alice-id", "C", "2026-10-02T10:00:00Z", 5)
 
-            mockMvc
-                .get("/projects/${project.id}/expenses/total") { with(asUser("alice-id")) }
-                .andExpect {
-                    status { isOk() }
-                    jsonPath("$.total") { value(4000000000) }
-                }
+            val total =
+                mockMvc
+                    .get("/projects/${project.id}/expenses/total") { with(asUser("alice-id")) }
+                    .andExpect { status { isOk() } }
+                    .strictResponseBody<ExpenseTotal>()
+            assertThat(total).isEqualTo(ExpenseTotal(4000000000))
             mockMvc
                 .get("/projects/${project.id}/expenses/total") { with(asUser("stranger-id")) }
                 .andExpect { status { isForbidden() } }
@@ -464,22 +454,18 @@ class ExpenseEndpointsIntegrationTest
             testData.createExpense(project, "alice-id", "After", "2026-11-01T00:00:00Z", 1000, "Food")
             testData.createExpense(other, "alice-id", "Elsewhere", "2026-10-15T10:00:00Z", 1000, "Food")
 
-            mockMvc
-                .get("/projects/${project.id}/expenses/totals-by-tag") {
-                    with(asUser("alice-id"))
-                    param("from", "2026-10-01T00:00:00Z")
-                    param("to", "2026-10-31T23:59:59.999Z")
-                }.andExpect {
-                    status { isOk() }
-                    jsonPath("$.length()") { value(3) }
-                    jsonPath("$[0].tag") { value("Culture") }
-                    jsonPath("$[0].total") { value(500) }
-                    jsonPath("$[0].tagColor") { exists() }
-                    jsonPath("$[1].tag") { value("Food") }
-                    jsonPath("$[1].total") { value(300) }
-                    jsonPath("$[2].tag") { doesNotExist() }
-                    jsonPath("$[2].total") { value(50) }
-                }
+            val totals =
+                mockMvc
+                    .get("/projects/${project.id}/expenses/totals-by-tag") {
+                        with(asUser("alice-id"))
+                        param("from", "2026-10-01T00:00:00Z")
+                        param("to", "2026-10-31T23:59:59.999Z")
+                    }.andExpect { status { isOk() } }
+                    .strictResponseBody<List<TagTotal>>()
+
+            assertThat(totals.map { it.tag }).containsExactly("Culture", "Food", null)
+            assertThat(totals.map { it.total }).containsExactly(500L, 300L, 50L)
+            assertThat(totals[0].tagColor).isNotNull()
             mockMvc
                 .get("/projects/${project.id}/expenses/totals-by-tag") {
                     with(asUser("alice-id"))
@@ -503,7 +489,7 @@ class ExpenseEndpointsIntegrationTest
                 .delete("/projects/${project.id}/expenses/$expenseId") { with(asUser("alice-id")) }
                 .andExpect { status { isNoContent() } }
 
-            assertFalse(expenses.existsById(expenseId))
+            assertThat(expenses.existsById(expenseId)).isFalse()
             mockMvc
                 .get("/projects/${project.id}/expenses/$expenseId") { with(asUser("alice-id")) }
                 .andExpect { status { isNotFound() } }
@@ -532,8 +518,7 @@ class ExpenseEndpointsIntegrationTest
             mockMvc
                 .post("/projects/${project.id}/expenses") {
                     with(stranger)
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"title":"A","date":"2026-10-01T10:00:00Z","amount":1}"""
+                    jsonBody(ExpenseRequest("A", Instant.parse("2026-10-01T10:00:00Z"), 1))
                 }.andExpect { status { isForbidden() } }
             mockMvc.get("/projects/${project.id}/expenses") { with(stranger) }.andExpect { status { isForbidden() } }
             mockMvc
@@ -542,8 +527,7 @@ class ExpenseEndpointsIntegrationTest
             mockMvc
                 .put("/projects/${project.id}/expenses/$expenseId") {
                     with(stranger)
-                    contentType = MediaType.APPLICATION_JSON
-                    content = """{"title":"A","date":"2026-10-01T10:00:00Z","amount":1}"""
+                    jsonBody(ExpenseRequest("A", Instant.parse("2026-10-01T10:00:00Z"), 1))
                 }.andExpect { status { isForbidden() } }
             mockMvc
                 .delete("/projects/${project.id}/expenses/$expenseId") { with(stranger) }

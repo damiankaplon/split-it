@@ -1,13 +1,20 @@
-# PR supervisor and fixer
+# auto-cr: automated code review
 
 Two separate processes work on every pull request. GitHub events reach them through a local listener.
 
 ```
 GitHub ──gh webhook forward──▶ listener.mjs ─┬─ new code, or a comment that is not the supervisor's
-                                              │     └▶ supervisor.mjs  claude -p --resume <PR session>
+                                              │     └▶ supervisor/  claude -p --resume <PR session>
                                               └─ a comment written by the supervisor
-                                                    └▶ fixer.mjs       claude -p (fresh), then torn down
+                                                    └▶ fixer/       claude -p (fresh), then torn down
 ```
+
+| Folder | Contents |
+| --- | --- |
+| `listener.mjs` | Receives GitHub events and routes each to the supervisor or the fixer |
+| `supervisor/` | The supervisor's instructions, tools and per-PR session handling |
+| `fixer/` | The fixer's instructions and tools |
+| `common/` | What both share: event routing and markers, per-PR queue, PR checkout, Java environment, running `claude` |
 
 - **Supervisor** keeps one Claude Code session per PR for its whole life. It reviews and verifies, answers people, posts findings, and approves and squash-merges the PR when it judges it ready. It never edits code.
 - **Fixer** starts on every supervisor comment that has findings, fixes them in a throwaway worktree, pushes to the PR branch and exits. Its push wakes the supervisor, which reviews the new head.
@@ -19,14 +26,14 @@ Node and Java come from `.vfox.toml`. The listener gives the agents `JAVA_HOME` 
 ```sh
 vfox install
 gh extension install cli/gh-webhook
-node tools/pr-reviewer/listener.mjs
+node tools/auto-cr/listener.mjs
 ```
 
 Needs `gh` signed in as a repo admin (webhook forwarding requires it) and `claude` signed in. Optional environment variables:
 
 | Variable | Meaning |
 | --- | --- |
-| `PR_REVIEWER_PORT` | Listener port, default `8788` |
+| `PR_REVIEWER_PORT` | Listener port, default `8788`. `0` lets the system pick a free port; the chosen port is printed on startup and handed to the forwarder |
 | `PR_REVIEWER_WEBHOOK_SECRET` | Shared secret; the listener checks `X-Hub-Signature-256` and passes the secret to the forwarder |
 | `CLAUDE_BIN` | Path to the `claude` executable if it is not on `PATH` |
 
@@ -55,6 +62,7 @@ The merge closes the PR, which wakes the supervisor once more to remove its work
 - **Never wakes either:** bot authors, authors who are not owner, member or collaborator (so a forged marker does nothing), draft PRs, PRs from forks.
 - **One run at a time per PR and per process.** Events arriving mid-run are merged into one follow-up run.
 - **Limits:** `--max-budget-usd 5` per run in `claude-process.mjs`; the supervisor asks a person to take over after 3 rounds of findings.
+- **Tools:** headless runs cannot ask for approval, so each process gets an explicit allow-list in `agent-tools.mjs`. The supervisor can read, run git read commands and the verification commands, and use `gh pr` to comment, review and merge; it cannot edit or push. The fixer can edit, commit, push (never force) and comment; it cannot merge or approve. A command outside the list is refused and the agent reports it. Anything under `.claude/` is protected by Claude Code itself, so the fixer cannot change files there.
 - **Closed PR:** the supervisor's worktree is removed; its session stays resumable if the PR reopens.
 
 State lives in `.claude/pr-reviewer/` (git-ignored): `worktrees/` the checkouts, `logs/` the full output of every run, `sessions/` markers that a PR's supervisor session exists.
@@ -62,5 +70,5 @@ State lives in `.claude/pr-reviewer/` (git-ignored): `worktrees/` the checkouts,
 ## Tests
 
 ```sh
-node --test "tools/pr-reviewer/*.test.mjs"
+node --test "tools/auto-cr/**/*.test.mjs"
 ```

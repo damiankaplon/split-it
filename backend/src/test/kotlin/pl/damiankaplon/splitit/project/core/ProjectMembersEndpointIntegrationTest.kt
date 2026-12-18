@@ -1,8 +1,12 @@
 package pl.damiankaplon.splitit.project.core
 
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.get
 import pl.damiankaplon.splitit.RollbackIntegrationTest
+import pl.damiankaplon.splitit.project.internal.ProjectController.ProjectMemberResponse
+import pl.damiankaplon.splitit.project.internal.ProjectController.ProjectResponse
+import pl.damiankaplon.splitit.strictResponseBody
 
 class ProjectMembersEndpointIntegrationTest : RollbackIntegrationTest() {
     @Test
@@ -10,14 +14,13 @@ class ProjectMembersEndpointIntegrationTest : RollbackIntegrationTest() {
         val project = testData.createProject("alice-id", ownerName = "alice")
         testData.addMember(project, "bob-id", "bob")
 
-        mockMvc
-            .get("/projects/${project.id}") { with(asUser("bob-id")) }
-            .andExpect {
-                status { isOk() }
-                jsonPath("$.length()") { value(2) }
-                jsonPath("$[?(@.memberId == 'alice-id')].name") { value("alice") }
-                jsonPath("$[?(@.memberId == 'bob-id')].name") { value("bob") }
-            }
+        val members =
+            mockMvc
+                .get("/projects/${project.id}") { with(asUser("bob-id")) }
+                .andExpect { status { isOk() } }
+                .strictResponseBody<Set<ProjectMemberResponse>>()
+
+        assertThat(members).isEqualTo(setOf(ProjectMemberResponse("alice-id", "alice"), ProjectMemberResponse("bob-id", "bob")))
     }
 
     @Test
@@ -34,15 +37,15 @@ class ProjectMembersEndpointIntegrationTest : RollbackIntegrationTest() {
         val project = testData.createProject("alice-id", name = "Trip", ownerName = "alice")
         testData.addMember(project, "bob-id", "bob")
 
-        mockMvc
-            .get("/projects/${project.id}/details") { with(asUser("bob-id")) }
-            .andExpect {
-                status { isOk() }
-                jsonPath("$.id") { value(project.id.toString()) }
-                jsonPath("$.name") { value("Trip") }
-                jsonPath("$.ownerId") { value("alice-id") }
-                jsonPath("$.currency.code") { exists() }
-            }
+        val details =
+            mockMvc
+                .get("/projects/${project.id}/details") { with(asUser("bob-id")) }
+                .andExpect { status { isOk() } }
+                .strictResponseBody<ProjectResponse>()
+
+        assertThat(details.id).isEqualTo(project.id)
+        assertThat(details.name).isEqualTo("Trip")
+        assertThat(details.ownerId).isEqualTo("alice-id")
     }
 
     @Test
@@ -60,12 +63,12 @@ class ProjectMembersEndpointIntegrationTest : RollbackIntegrationTest() {
         testData.createProject("alice-id", name = "Other", ownerName = "alice")
         testData.addMember(joined, "carol-id", "carol")
 
-        mockMvc
-            .get("/projects") { with(asUser("carol-id")) }
-            .andExpect {
-                status { isOk() }
-                jsonPath("$.length()") { value(1) }
-                jsonPath("$[0].id") { value(joined.id.toString()) }
-            }
+        val listed =
+            mockMvc
+                .get("/projects") { with(asUser("carol-id")) }
+                .andExpect { status { isOk() } }
+                .strictResponseBody<Set<ProjectResponse>>()
+
+        assertThat(listed.map { it.id }).containsExactly(joined.id)
     }
 }

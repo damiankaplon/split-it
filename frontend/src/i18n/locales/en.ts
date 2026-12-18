@@ -197,8 +197,7 @@ const en: Translations = {
     description:
       'Enter how much you paid {{name}}. The debt goes down once {{name}} confirms receiving the money. The full debt is {{amount}}.',
     amountLabel: 'Amount ({{currency}})',
-    partialHint: 'You can settle part of the debt; the rest stays open.',
-    tooMuch: "The amount can't be more than the debt ({{amount}}).",
+    amountHint: 'Paying less leaves the rest open; paying more makes {{name}} owe you the difference.',
     cancel: 'Cancel',
     submit: 'Request confirmation',
     error: "Couldn't send the request. Please try again.",
