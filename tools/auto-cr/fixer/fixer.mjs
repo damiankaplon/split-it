@@ -1,15 +1,15 @@
 import path from 'node:path';
-import {FIXER_DENIED_TOOLS, FIXER_TOOLS} from './agent-tools.mjs';
-import {runClaude} from './claude-process.mjs';
+import {fileURLToPath} from 'node:url';
+import {runClaude} from '../common/claude-process.mjs';
 import {
   checkOutLatestHeadInWorktree,
   isReadyForAgents,
   readPullRequest,
   removeWorktree,
-  TOOLS_DIR,
-} from './pull-request-checkout.mjs';
+} from '../common/pull-request-checkout.mjs';
+import {FIXER_DENIED_TOOLS, FIXER_TOOLS} from './fixer-tools.mjs';
 
-const INSTRUCTIONS_FILE = path.join(TOOLS_DIR, 'fixer-instructions.md');
+const INSTRUCTIONS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixer-instructions.md');
 
 const worktreeName = (prNumber) => `fixer-pr-${prNumber}`;
 

@@ -1,8 +1,8 @@
 import {existsSync} from 'node:fs';
 import {mkdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {SUPERVISOR_TOOLS} from './agent-tools.mjs';
-import {runClaude} from './claude-process.mjs';
+import {fileURLToPath} from 'node:url';
+import {runClaude} from '../common/claude-process.mjs';
 import {
   checkOutLatestHeadInWorktree,
   isReadyForAgents,
@@ -10,12 +10,12 @@ import {
   removeWorktree,
   REPO_ROOT,
   STATE_DIR,
-  TOOLS_DIR,
-} from './pull-request-checkout.mjs';
+} from '../common/pull-request-checkout.mjs';
 import {sessionIdFor} from './session-id.mjs';
+import {SUPERVISOR_TOOLS} from './supervisor-tools.mjs';
 
 const STARTED_SESSIONS_DIR = path.join(STATE_DIR, 'sessions');
-const INSTRUCTIONS_FILE = path.join(TOOLS_DIR, 'supervisor-instructions.md');
+const INSTRUCTIONS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'supervisor-instructions.md');
 
 const worktreeName = (prNumber) => `pr-${prNumber}`;
 const startedSessionMarker = (prNumber) => path.join(STARTED_SESSIONS_DIR, `pr-${prNumber}`);

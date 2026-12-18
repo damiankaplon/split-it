@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {after, before, test} from 'node:test';
-import {TaskKind} from './github-events.mjs';
+import {TaskKind} from './common/github-events.mjs';
 import {createListener} from './listener.mjs';
 
 const SECRET = 'test-secret';

@@ -1,13 +1,20 @@
-# PR supervisor and fixer
+# auto-cr: automated code review
 
 Two separate processes work on every pull request. GitHub events reach them through a local listener.
 
 ```
 GitHub ──gh webhook forward──▶ listener.mjs ─┬─ new code, or a comment that is not the supervisor's
-                                              │     └▶ supervisor.mjs  claude -p --resume <PR session>
+                                              │     └▶ supervisor/  claude -p --resume <PR session>
                                               └─ a comment written by the supervisor
-                                                    └▶ fixer.mjs       claude -p (fresh), then torn down
+                                                    └▶ fixer/       claude -p (fresh), then torn down
 ```
+
+| Folder | Contents |
+| --- | --- |
+| `listener.mjs` | Receives GitHub events and routes each to the supervisor or the fixer |
+| `supervisor/` | The supervisor's instructions, tools and per-PR session handling |
+| `fixer/` | The fixer's instructions and tools |
+| `common/` | What both share: event routing and markers, per-PR queue, PR checkout, Java environment, running `claude` |
 
 - **Supervisor** keeps one Claude Code session per PR for its whole life. It reviews and verifies, answers people, posts findings, and approves and squash-merges the PR when it judges it ready. It never edits code.
 - **Fixer** starts on every supervisor comment that has findings, fixes them in a throwaway worktree, pushes to the PR branch and exits. Its push wakes the supervisor, which reviews the new head.
@@ -19,7 +26,7 @@ Node and Java come from `.vfox.toml`. The listener gives the agents `JAVA_HOME` 
 ```sh
 vfox install
 gh extension install cli/gh-webhook
-node tools/pr-reviewer/listener.mjs
+node tools/auto-cr/listener.mjs
 ```
 
 Needs `gh` signed in as a repo admin (webhook forwarding requires it) and `claude` signed in. Optional environment variables:
@@ -63,5 +70,5 @@ State lives in `.claude/pr-reviewer/` (git-ignored): `worktrees/` the checkouts,
 ## Tests
 
 ```sh
-node --test "tools/pr-reviewer/*.test.mjs"
+node --test "tools/auto-cr/**/*.test.mjs"
 ```

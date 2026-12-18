@@ -3,12 +3,12 @@ import {createHmac, timingSafeEqual} from 'node:crypto';
 import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import {fixPullRequest} from './fixer.mjs';
-import {TaskKind, toPullRequestTask} from './github-events.mjs';
-import {withJava} from './java-environment.mjs';
-import {PerPullRequestQueue} from './per-pull-request-queue.mjs';
-import {REPO_ROOT} from './pull-request-checkout.mjs';
-import {supervisePullRequest} from './supervisor.mjs';
+import {fixPullRequest} from './fixer/fixer.mjs';
+import {TaskKind, toPullRequestTask} from './common/github-events.mjs';
+import {withJava} from './common/java-environment.mjs';
+import {PerPullRequestQueue} from './common/per-pull-request-queue.mjs';
+import {REPO_ROOT} from './common/pull-request-checkout.mjs';
+import {supervisePullRequest} from './supervisor/supervisor.mjs';
 
 const DEFAULT_PORT = 8788;
 const MAX_BODY_BYTES = 10 * 1024 * 1024;

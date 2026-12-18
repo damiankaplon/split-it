@@ -7,8 +7,7 @@ import {promisify} from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-export const TOOLS_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const REPO_ROOT = path.resolve(TOOLS_DIR, '..', '..');
+export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const STATE_DIR = path.join(REPO_ROOT, '.claude', 'pr-reviewer');
 const WORKTREES_DIR = path.join(STATE_DIR, 'worktrees');
 
