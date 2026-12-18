@@ -3,6 +3,7 @@ package pl.damiankaplon.splitit
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 import org.springframework.scheduling.annotation.EnableAsync
+import org.springframework.scheduling.annotation.EnableScheduling
 
 /**
  * A modular monolith (Spring Modulith): every direct subpackage is an
@@ -11,6 +12,7 @@ import org.springframework.scheduling.annotation.EnableAsync
  */
 @SpringBootApplication
 @EnableAsync
+@EnableScheduling
 class SplititApplication
 
 fun main(args: Array<String>) {

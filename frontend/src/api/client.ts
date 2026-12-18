@@ -1,3 +1,4 @@
+import type {FetchLike} from 'eventsource-client'
 import {getAccessToken} from '../auth/keycloak'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
@@ -27,3 +28,23 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const text = await response.text()
   return (text ? JSON.parse(text) : undefined) as T
 }
+
+export const apiUrl = (path: string) => `${API_BASE_URL}${path}`
+
+/**
+ * fetch() for a Server-Sent Events client, with the current user's bearer JWT on every (re)connection, which
+ * EventSource can't send. The client retries whatever fails, so `onFailure` is the only sign of it.
+ */
+export const authorizedStreamFetch =
+  (onFailure: () => void): FetchLike =>
+  async (url, init) => {
+    const token = await getAccessToken()
+    try {
+      const response = await fetch(url, {...init, headers: {...init?.headers, Authorization: `Bearer ${token}`}})
+      if (!response.ok) throw new ApiError(response.status, `${response.status} ${response.statusText}`)
+      return response
+    } catch (e) {
+      if (!init?.signal?.aborted) onFailure()
+      throw e
+    }
+  }

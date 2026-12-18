@@ -2,7 +2,7 @@ import {type ReactNode, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ArrowDownLeft, ArrowUpRight, CircleCheck} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
-import {type Debt, listDebts, listPendingSettlements, resolveSettlement, type Settlement} from '@/api/debts'
+import {type Debt, listPendingSettlements, resolveSettlement, type Settlement} from '@/api/debts'
 import type {Currency} from '@/api/projects'
 import {queryKeys} from '@/api/queryKeys'
 import {SettleDialog} from '@/components/SettleDialog'
@@ -10,6 +10,7 @@ import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
 import {initials} from '@/lib/initials'
 import {amountParts, formatAmount} from '@/lib/money'
+import {useLiveDebts} from '@/lib/useLiveDebts'
 import {cn} from '@/lib/utils'
 
 /** One counterpart of the current user: the open debt between them and the settlement awaiting confirmation. */
@@ -37,12 +38,10 @@ const HERO_OUTLINE =
 export function DebtsPanel({projectId, currency, currentUserId, memberName}: DebtsPanelProps) {
   const {t, i18n} = useTranslation()
   const queryClient = useQueryClient()
-  const state = useQuery({
-    queryKey: queryKeys.project.debts(projectId),
-    queryFn: async () => {
-      const [debts, pending] = await Promise.all([listDebts(projectId), listPendingSettlements(projectId)])
-      return {debts, pending}
-    },
+  const {debts, connectionFailed} = useLiveDebts(projectId)
+  const pendingSettlements = useQuery({
+    queryKey: queryKeys.project.pendingSettlements(projectId),
+    queryFn: () => listPendingSettlements(projectId),
   })
   const [resolving, setResolving] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -56,29 +55,33 @@ export function DebtsPanel({projectId, currency, currentUserId, memberName}: Deb
       setActionError(action === 'confirm' ? t('debts.confirmError') : t('debts.actionError'))
     } finally {
       setResolving(null)
-      void queryClient.invalidateQueries({queryKey: queryKeys.project.debts(projectId)})
+      void queryClient.invalidateQueries({queryKey: queryKeys.project.pendingSettlements(projectId)})
     }
   }
 
   const format = (amount: number) => formatAmount(amount, currency, i18n.language)
 
-  if (state.isPending) {
-    return (
-      <PanelShell>
-        <p className="px-5 py-4 text-muted-foreground">{t('debts.loading')}</p>
-      </PanelShell>
-    )
-  }
-
-  if (state.isError) {
+  if (pendingSettlements.isError || (debts === undefined && connectionFailed)) {
     return (
       <PanelShell>
         <p className="flex flex-wrap items-center gap-2 px-5 py-4 text-destructive">
           {t('debts.error')}
-          <Button variant="link" className="h-auto p-0 text-destructive underline" onClick={() => void state.refetch()}>
+          <Button
+            variant="link"
+            className="h-auto p-0 text-destructive underline"
+            onClick={() => void pendingSettlements.refetch()}
+          >
             {t('project.retry')}
           </Button>
         </p>
+      </PanelShell>
+    )
+  }
+
+  if (pendingSettlements.isPending || debts === undefined) {
+    return (
+      <PanelShell>
+        <p className="px-5 py-4 text-muted-foreground">{t('debts.loading')}</p>
       </PanelShell>
     )
   }
@@ -93,8 +96,8 @@ export function DebtsPanel({projectId, currency, currentUserId, memberName}: Deb
   }
   const mine = (d: {debtorId: string; creditorId: string}) =>
     d.debtorId === currentUserId || d.creditorId === currentUserId
-  state.data.debts.filter(mine).forEach((debt) => (rowOf(debt.debtorId, debt.creditorId).debt = debt))
-  state.data.pending.filter(mine).forEach((s) => (rowOf(s.debtorId, s.creditorId).pending = s))
+  debts.filter(mine).forEach((debt) => (rowOf(debt.debtorId, debt.creditorId).debt = debt))
+  pendingSettlements.data.filter(mine).forEach((s) => (rowOf(s.debtorId, s.creditorId).pending = s))
   const iOwe = [...rows.values()].filter((r) => r.debtorId === currentUserId)
   const owedToMe = [...rows.values()].filter((r) => r.creditorId === currentUserId)
 

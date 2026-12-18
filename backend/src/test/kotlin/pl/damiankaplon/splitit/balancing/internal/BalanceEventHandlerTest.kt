@@ -1,12 +1,16 @@
 package pl.damiankaplon.splitit.balancing.internal
 
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.any
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import pl.damiankaplon.splitit.PLN
+import pl.damiankaplon.splitit.Transactions
 import pl.damiankaplon.splitit.kernel.ExpenseData
 import pl.damiankaplon.splitit.kernel.UserId
 import pl.damiankaplon.splitit.project.ExpenseEvent
@@ -28,7 +32,7 @@ class BalanceEventHandlerTest {
     private val balance = Balance(projectId)
 
     private val balances = mock(BalanceRepository::class.java)
-    private val handler = BalanceEventHandler(balances)
+    private val handler = BalanceEventHandler(balances, mock(LiveDebts::class.java), Transactions())
 
     /** Event ids the repository has recorded as applied, as its unique key does. */
     private val applied = mutableSetOf<UUID>()
@@ -38,6 +42,12 @@ class BalanceEventHandlerTest {
         `when`(balances.recordEventApplied(any(UUID::class.java) ?: UUID.randomUUID(), any(UUID::class.java) ?: projectId))
             .thenAnswer { if (applied.add(it.arguments[0] as UUID)) 1 else 0 }
     }
+
+    @BeforeEach
+    fun beginTransaction() = TransactionSynchronizationManager.initSynchronization()
+
+    @AfterEach
+    fun endTransaction() = TransactionSynchronizationManager.clearSynchronization()
 
     /** alice paid [amount], split equally with bob. */
     private fun created(amount: Int) =

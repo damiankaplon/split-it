@@ -1,4 +1,5 @@
-import {apiFetch} from './client'
+import {createEventSource} from 'eventsource-client'
+import {apiFetch, apiUrl, authorizedStreamFetch} from './client'
 
 /** `debtorId` owes `creditorId` the `amount` in minor units, under an equal split of all expenses. */
 export interface Debt {
@@ -20,8 +21,25 @@ export interface Settlement {
   createdAt: string
 }
 
-/** Every open debt in the project, biggest first. */
-export const listDebts = (projectId: string) => apiFetch<Debt[]>(`/projects/${projectId}/debts`)
+interface DebtsListener {
+  onDebts: (debts: Debt[]) => void
+  onConnectionFailed: () => void
+}
+
+/**
+ * The current user's open debts in the project, biggest first: at once and after every change. Reconnects by
+ * itself, so `onDebts` follows `onConnectionFailed` once the server is back. Returns what closes it.
+ */
+export function subscribeToDebts(projectId: string, {onDebts, onConnectionFailed}: DebtsListener) {
+  const debts = createEventSource({
+    url: apiUrl(`/projects/${projectId}/debts/live`),
+    fetch: authorizedStreamFetch(onConnectionFailed),
+    onMessage: ({event, data}) => {
+      if (event === 'debts') onDebts(JSON.parse(data) as Debt[])
+    },
+  })
+  return () => debts.close()
+}
 
 /** Pending settlements the current user requested or has to confirm. */
 export const listPendingSettlements = (projectId: string) =>

@@ -4,6 +4,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.modulith.events.ApplicationModuleListener
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import pl.damiankaplon.splitit.Transactions
 import pl.damiankaplon.splitit.kernel.UserId
 import pl.damiankaplon.splitit.project.ExpenseEvent
 import pl.damiankaplon.splitit.project.ProjectEvent
@@ -16,12 +17,14 @@ private val LOGGER = KotlinLogging.logger {}
 @Transactional
 class BalanceEventHandler(
     private val balances: BalanceRepository,
+    private val liveDebts: LiveDebts,
+    private val transactions: Transactions,
 ) {
     /**
      * Every project gets an empty [Balance] when it is created, before its
-     * first expense or settlement. A member who joins needs nothing: they
-     * have no entry until an expense involves them. Creating it twice
-     * creates it once.
+     * first expense or settlement. A member who joins needs nothing: they have
+     * no entry until an expense involves them. Creating it twice creates it
+     * once.
      */
     @ApplicationModuleListener
     fun handle(event: ProjectEvent) {
@@ -70,12 +73,13 @@ class BalanceEventHandler(
         eventId: UUID,
         apply: Balance.() -> Unit,
     ) {
-        val isAppliedAlready = balances.recordEventApplied(eventId, this.projectId) == 0
+        val isAppliedAlready = this@BalanceEventHandler.balances.recordEventApplied(eventId, this.projectId) == 0
         if (isAppliedAlready) {
-            LOGGER.info { "Not applying $eventId to ${this.projectId} balance! It has been applied already." }
+            LOGGER.warn { "Not applying $eventId to ${this.projectId} balance! It has been applied already." }
             return
         }
         this.apply()
+        transactions.afterCommit { liveDebts.publish(this.projectId) }
     }
 
     private fun expenseOf(

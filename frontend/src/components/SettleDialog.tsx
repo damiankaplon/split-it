@@ -37,17 +37,18 @@ const alreadyPending = (e: Error) => e instanceof ApiError && e.status === 409
 export function SettleDialog({projectId, currency, debt, creditorName, trigger}: SettleDialogProps) {
   const {t, i18n} = useTranslation()
   const queryClient = useQueryClient()
-  const reloadDebts = () => void queryClient.invalidateQueries({queryKey: queryKeys.project.debts(projectId)})
+  const reloadPendingSettlements = () =>
+    void queryClient.invalidateQueries({queryKey: queryKeys.project.pendingSettlements(projectId)})
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState<number | undefined>()
   const request = useMutation({
     mutationFn: (amountToConfirm: number) => requestSettlement(projectId, debt.creditorId, amountToConfirm),
     onSuccess: () => {
-      reloadDebts()
+      reloadPendingSettlements()
       setOpen(false)
     },
     onError: (e) => {
-      if (alreadyPending(e)) reloadDebts()
+      if (alreadyPending(e)) reloadPendingSettlements()
     },
   })
   const submitting = request.isPending
