@@ -195,8 +195,8 @@ const pl = {
     description:
       'Podaj, ile oddałeś(-aś) {{name}}. Dług zmniejszy się, gdy {{name}} potwierdzi otrzymanie pieniędzy. Cały dług to {{amount}}.',
     amountLabel: 'Kwota ({{currency}})',
-    partialHint: 'Możesz rozliczyć część długu — reszta pozostanie do oddania.',
-    tooMuch: 'Kwota nie może być większa niż dług ({{amount}}).',
+    amountHint:
+      'Jeśli oddasz mniej, reszta pozostanie do oddania; jeśli więcej, {{name}} będzie Ci winien(-na) różnicę.',
     cancel: 'Anuluj',
     submit: 'Poproś o potwierdzenie',
     error: 'Nie udało się wysłać prośby. Spróbuj ponownie.',

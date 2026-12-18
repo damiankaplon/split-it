@@ -58,8 +58,7 @@ export function SettleDialog({projectId, currency, debt, creditorName, trigger}:
     : null
 
   const amountInMinorUnits = amount === undefined ? 0 : toMinorUnits(amount, currency)
-  const tooMuch = amountInMinorUnits > debt.amount
-  const canSubmit = !submitting && amountInMinorUnits > 0 && !tooMuch
+  const canSubmit = !submitting && amountInMinorUnits > 0
   const fullAmount = formatAmount(debt.amount, currency, i18n.language)
 
   const onOpenChange = (next: boolean) => {
@@ -99,13 +98,10 @@ export function SettleDialog({projectId, currency, debt, creditorName, trigger}:
               allowNegative={false}
               value={amount ?? ''}
               onValueChange={({floatValue}) => setAmount(floatValue)}
-              aria-invalid={tooMuch}
               autoFocus
               required
             />
-            <p className={tooMuch ? 'text-[13px] text-destructive' : 'text-[13px] text-muted-foreground'}>
-              {tooMuch ? t('settle.tooMuch', {amount: fullAmount}) : t('settle.partialHint')}
-            </p>
+            <p className="text-[13px] text-muted-foreground">{t('settle.amountHint', {name: creditorName})}</p>
             {error && (
               <p className="text-[13px] text-destructive" role="alert">
                 {error}
