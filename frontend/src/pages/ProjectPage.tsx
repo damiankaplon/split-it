@@ -444,7 +444,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                           trigger={
                             <Button
                               variant="ghost"
-                              size="icon-sm"
+                              size="icon-xs"
                               className="rounded-lg text-muted-foreground"
                               aria-label={t('expenseDialog.edit', {title: expense.title})}
                             >
@@ -512,17 +512,30 @@ function ExpenseRow({
         highlighted && 'bg-accent ring-2 ring-ring',
       )}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-1.5">
+        {/* Grid: title and amount on top, then the date beside the avatar, then the tag; the date and tag run under
+            the amount to the row's end */}
         <button
           type="button"
           aria-expanded={expanded}
           aria-controls={sharesId}
-          className="flex min-w-0 grow cursor-pointer items-center gap-3 text-left outline-none focus-visible:ring-4 focus-visible:ring-ring/20"
+          className="grid min-w-0 grow cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 text-left outline-none focus-visible:ring-4 focus-visible:ring-ring/20"
           onClick={() => setExpanded((open) => !open)}
         >
+          <span className="col-start-2 row-start-1 truncate text-[15px] leading-6 font-medium">{expense.title}</span>
+          <span className="col-start-3 row-start-1 font-mono text-[15px] font-medium tracking-[-0.01em] tabular-nums">
+            {formatAmount(expense.amount, currency, locale)}
+          </span>
+          <ChevronDown
+            aria-hidden
+            className={cn(
+              'col-start-4 row-start-1 size-4 text-muted-foreground transition-transform',
+              expanded && 'rotate-180',
+            )}
+          />
           <span
             className={cn(
-              'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+              'col-start-1 row-span-2 row-start-2 inline-flex size-8 items-center justify-center rounded-full text-[11px] font-semibold',
               // "You" is ink; everyone else is Ion-tinted
               isMine ? 'bg-ink text-on-ink' : 'bg-accent text-accent-foreground',
             )}
@@ -530,35 +543,27 @@ function ExpenseRow({
           >
             {initials(author)}
           </span>
-          <span className="flex min-w-0 grow flex-col gap-0.5">
-            <span className="truncate text-[15px] font-medium">{expense.title}</span>
-            <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
-              <span>{isMine ? t('project.addedByYou') : t('project.addedBy', {name: author})}</span>
-              <span aria-hidden>·</span>
-              <span>{date}</span>
+          {/* Seen only as the avatar's initials */}
+          <span className="sr-only">{isMine ? t('project.addedByYou') : t('project.addedBy', {name: author})}</span>
+          <span className="col-span-3 col-start-2 row-span-2 row-start-2 truncate text-[13px] text-muted-foreground">
+            {date}
+          </span>
+          {/* Spans to the row's end, so a long tag gets the width the amount column leaves empty */}
+          {expense.tag && (
+            <span className="col-span-3 col-start-2 row-start-4 flex min-w-0 pt-1">
+              <TagBadge name={expense.tag} color={expense.tagColor} />
             </span>
-          </span>
-          <span className="shrink-0 font-mono text-[15px] font-medium tracking-[-0.01em] tabular-nums">
-            {formatAmount(expense.amount, currency, locale)}
-          </span>
-          <ChevronDown
-            aria-hidden
-            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')}
-          />
+          )}
         </button>
-        {/* Edit shows on hover and focus, and always on touch screens */}
+        {/* Edit shows on hover and focus, and always on touch screens. It cannot share the chevron's grid cell, since
+            a button cannot sit inside the row's toggle button; size-6 matches the title line's leading-6, so both
+            centre on it */}
         {action && (
-          <span className="shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+          <span className="flex shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
             {action}
           </span>
         )}
       </div>
-      {/* Row of its own below the amount, so a long tag gets the card's full width; pl-11 = avatar (size-8) + gap-3, to line up with the title */}
-      {expense.tag && (
-        <div className="flex pt-1.5 pl-11">
-          <TagBadge name={expense.tag} color={expense.tagColor} />
-        </div>
-      )}
       {expanded && (
         <table id={sharesId} className="mt-2 ml-11 text-[13px]">
           <tbody>
