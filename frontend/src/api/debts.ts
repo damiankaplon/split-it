@@ -34,27 +34,32 @@ export interface OwnBalance {
   amount: number
 }
 
-interface DebtsListener {
-  onDebts: (debts: Debt[]) => void
-  onBalance: (balance: OwnBalance) => void
+export interface LiveListener<T> {
+  onState: (state: T) => void
   onConnectionFailed: () => void
 }
 
 /**
- * The current user's open debts in the project, biggest first, and their balance: at once and after every change.
- * Reconnects by itself, so `onDebts` follows `onConnectionFailed` once the server is back. Returns what closes it.
+ * Sends the state at once and after every change. Reconnects by itself, so `onState` follows `onConnectionFailed`
+ * once the server is back. Returns what closes it.
  */
-export function subscribeToDebts(projectId: string, {onDebts, onBalance, onConnectionFailed}: DebtsListener) {
-  const debts = createEventSource({
-    url: apiUrl(`/projects/${projectId}/debts/live`),
+function subscribeToProjectState<T>(path: string, eventName: string, {onState, onConnectionFailed}: LiveListener<T>) {
+  const stream = createEventSource({
+    url: apiUrl(path),
     fetch: authorizedStreamFetch(onConnectionFailed),
     onMessage: ({event, data}) => {
-      if (event === 'debts') onDebts(JSON.parse(data) as Debt[])
-      if (event === 'balance') onBalance(JSON.parse(data) as OwnBalance)
+      if (event === eventName) onState(JSON.parse(data) as T)
     },
   })
-  return () => debts.close()
+  return () => stream.close()
 }
+
+/** The current user's open debts in the project, biggest first. */
+export const subscribeToDebts = (projectId: string, listener: LiveListener<Debt[]>) =>
+  subscribeToProjectState(`/projects/${projectId}/debts/live`, 'debts', listener)
+
+export const subscribeToBalance = (projectId: string, listener: LiveListener<OwnBalance>) =>
+  subscribeToProjectState(`/projects/${projectId}/balance/live`, 'balance', listener)
 
 /** Pending settlements the current user requested or has to confirm. */
 export const listPendingSettlements = (projectId: string) =>

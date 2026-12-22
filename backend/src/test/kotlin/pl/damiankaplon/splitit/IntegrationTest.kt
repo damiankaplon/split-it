@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.transaction.annotation.Transactional
-import pl.damiankaplon.splitit.balancing.internal.LiveDebtsTestController
+import pl.damiankaplon.splitit.balancing.internal.LiveStreamsTestController
 
 /**
  * Base of the integration tests. All subclasses share one Spring context,
@@ -20,7 +20,7 @@ import pl.damiankaplon.splitit.balancing.internal.LiveDebtsTestController
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgreTestContainerConfig::class, TestDataRepository::class, LiveDebtsTestController::class)
+@Import(PostgreTestContainerConfig::class, TestDataRepository::class, LiveStreamsTestController::class)
 abstract class IntegrationTest {
     @Autowired
     protected lateinit var mockMvc: MockMvc

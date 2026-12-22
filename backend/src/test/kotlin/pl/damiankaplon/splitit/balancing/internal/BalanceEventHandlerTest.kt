@@ -32,7 +32,7 @@ class BalanceEventHandlerTest {
     private val balance = Balance(projectId)
 
     private val balances = mock(BalanceRepository::class.java)
-    private val handler = BalanceEventHandler(balances, mock(LiveDebts::class.java), Transactions())
+    private val handler = BalanceEventHandler(balances, mock(LiveDebts::class.java), mock(LiveBalance::class.java), Transactions())
 
     /** Event ids the repository has recorded as applied, as its unique key does. */
     private val applied = mutableSetOf<UUID>()

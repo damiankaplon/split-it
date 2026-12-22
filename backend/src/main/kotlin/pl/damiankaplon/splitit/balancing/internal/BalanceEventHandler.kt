@@ -18,6 +18,7 @@ private val LOGGER = KotlinLogging.logger {}
 class BalanceEventHandler(
     private val balances: BalanceRepository,
     private val liveDebts: LiveDebts,
+    private val liveBalance: LiveBalance,
     private val transactions: Transactions,
 ) {
     /**
@@ -79,7 +80,10 @@ class BalanceEventHandler(
             return
         }
         this.apply()
-        transactions.afterCommit { liveDebts.publish(this.projectId) }
+        transactions.afterCommit {
+            liveDebts.publish(this.projectId)
+            liveBalance.publish(this.projectId)
+        }
     }
 
     private fun expenseOf(

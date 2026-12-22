@@ -10,12 +10,19 @@ import java.util.UUID
 
 @TestComponent
 @RestController
-class LiveDebtsTestController(
+class LiveStreamsTestController(
     private val liveDebts: LiveDebts,
+    private val liveBalance: LiveBalance,
 ) {
     @GetMapping("/test/live-debts/{projectId}/{userId}", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
-    fun subscribe(
+    fun subscribeToDebts(
         @PathVariable projectId: UUID,
         @PathVariable userId: String,
     ): SseEmitter = liveDebts.subscribe(projectId, userId)
+
+    @GetMapping("/test/live-balance/{projectId}/{userId}", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    fun subscribeToBalance(
+        @PathVariable projectId: UUID,
+        @PathVariable userId: String,
+    ): SseEmitter = liveBalance.subscribe(projectId, userId)
 }

@@ -4,7 +4,7 @@ import {Link} from 'react-router'
 import type {Currency} from '@/api/projects'
 import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
-import {useLiveDebts} from '@/lib/useLiveDebts'
+import {useLiveBalance} from '@/lib/useLiveState'
 import {formatAmount} from '@/lib/money'
 import {cn} from '@/lib/utils'
 
@@ -15,7 +15,7 @@ interface OwnBalanceOverviewProps {
 
 export function OwnBalanceOverview({projectId, currency}: OwnBalanceOverviewProps) {
   const {t, i18n} = useTranslation()
-  const {balance, connectionFailed} = useLiveDebts(projectId)
+  const {balance, connectionFailed} = useLiveBalance(projectId)
   const format = (amount: number) => formatAmount(amount, currency, i18n.language)
 
   return (

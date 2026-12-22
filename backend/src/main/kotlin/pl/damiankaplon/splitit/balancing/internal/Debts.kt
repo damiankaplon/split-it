@@ -11,14 +11,6 @@ data class Debt(
     val amount: Long,
 )
 
-/**
- * `amount` is in the project currency's minor units: positive means the
- * group owes the user, negative means they owe the group.
- */
-data class OwnBalance(
-    val amount: Long,
-)
-
 @Component
 class Debts(
     private val balances: BalanceRepository,
