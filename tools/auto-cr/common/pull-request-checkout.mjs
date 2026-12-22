@@ -9,7 +9,8 @@ const execFileAsync = promisify(execFile);
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const STATE_DIR = path.join(REPO_ROOT, '.claude', 'pr-reviewer');
-const WORKTREES_DIR = path.join(STATE_DIR, 'worktrees');
+// Outside .claude/: Claude Code treats every file under a .claude/ folder as sensitive, which would stop the fixer from editing anything.
+const WORKTREES_DIR = path.join(REPO_ROOT, '.pr-reviewer', 'worktrees');
 
 const git = (args, options = {}) => execFileAsync('git', args, { cwd: REPO_ROOT, ...options });
 

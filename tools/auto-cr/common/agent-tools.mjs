@@ -5,8 +5,12 @@ export const READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob', 'Skill'];
 export const VERIFICATION_COMMANDS = [
   './backend/gradlew',
   './gradlew',
+  'gradlew',
+  'gradle',
   'npm --prefix frontend',
   'npm ci',
+  'npm',
+  'npx',
   'npm run',
   'npx prettier',
   'npx eslint',
