@@ -210,7 +210,6 @@ const en: Translations = {
     shares: 'Share',
     covered: 'Covered',
     owner: 'Owner',
-    actions: 'Actions',
   },
   transferOwnership: {
     trigger: 'Make owner',

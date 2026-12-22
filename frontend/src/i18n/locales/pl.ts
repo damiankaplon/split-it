@@ -208,7 +208,6 @@ const pl = {
     shares: 'Udział',
     covered: 'Zapłacone',
     owner: 'Właściciel',
-    actions: 'Akcje',
   },
   transferOwnership: {
     trigger: 'Przekaż projekt',
