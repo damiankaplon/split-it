@@ -29,21 +29,28 @@ export interface ConfirmedSettlement {
   confirmedAt: string
 }
 
+/** In minor units: positive means the group owes the current user, negative that they owe the group. */
+export interface OwnBalance {
+  amount: number
+}
+
 interface DebtsListener {
   onDebts: (debts: Debt[]) => void
+  onBalance: (balance: OwnBalance) => void
   onConnectionFailed: () => void
 }
 
 /**
- * The current user's open debts in the project, biggest first: at once and after every change. Reconnects by
- * itself, so `onDebts` follows `onConnectionFailed` once the server is back. Returns what closes it.
+ * The current user's open debts in the project, biggest first, and their balance: at once and after every change.
+ * Reconnects by itself, so `onDebts` follows `onConnectionFailed` once the server is back. Returns what closes it.
  */
-export function subscribeToDebts(projectId: string, {onDebts, onConnectionFailed}: DebtsListener) {
+export function subscribeToDebts(projectId: string, {onDebts, onBalance, onConnectionFailed}: DebtsListener) {
   const debts = createEventSource({
     url: apiUrl(`/projects/${projectId}/debts/live`),
     fetch: authorizedStreamFetch(onConnectionFailed),
     onMessage: ({event, data}) => {
       if (event === 'debts') onDebts(JSON.parse(data) as Debt[])
+      if (event === 'balance') onBalance(JSON.parse(data) as OwnBalance)
     },
   })
   return () => debts.close()

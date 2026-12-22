@@ -17,7 +17,6 @@ import {
   mergeTags,
 } from '@/api/expenses'
 import {type Currency, listMembers, listProjects, type Project, type ProjectMember} from '@/api/projects'
-import {BalancesOverview} from '@/components/BalancesOverview'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DebtsPanel} from '@/components/DebtsPanel'
 import {MembersSection} from '@/components/MembersSection'
@@ -26,6 +25,7 @@ import {ExpenseDialog} from '@/components/ExpenseDialog'
 import {InfiniteScrollTrigger} from '@/components/InfiniteScrollTrigger'
 import {InviteDialog} from '@/components/InviteDialog'
 import {MonthGroupedList} from '@/components/MonthGroupedList'
+import {OwnBalanceOverview} from '@/components/OwnBalanceOverview'
 import {TagExpensesList} from '@/components/TagExpensesList'
 import {TagTotalsCharts} from '@/components/TagTotalsChart'
 import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert'
@@ -345,12 +345,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
         </TabsContent>
 
         <TabsContent value="feed">
-          <BalancesOverview
-            projectId={project.id}
-            currency={project.currency}
-            currentUserId={currentUserId}
-            memberName={memberName}
-          />
+          <OwnBalanceOverview projectId={project.id} currency={project.currency} />
 
           <div className="flex flex-col gap-3">
             <div className="flex max-w-sm items-center gap-2">

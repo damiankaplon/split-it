@@ -24,7 +24,6 @@ export interface MemberTotals {
   memberId: string
   sharesTotal: number
   coveredTotal: number
-  balance: number
 }
 
 export interface Invitation {

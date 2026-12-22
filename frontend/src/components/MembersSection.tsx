@@ -77,9 +77,7 @@ export function MembersSection({projectId, currency, ownerId, currentUserId, mem
                         >
                           {initials(name)}
                         </span>
-                        <span className="truncate">
-                          {memberId === currentUserId ? t('balances.you', {name}) : name}
-                        </span>
+                        <span className="truncate">{memberId === currentUserId ? t('members.you', {name}) : name}</span>
                         {memberId === ownerId && (
                           <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
                             {t('members.owner')}
