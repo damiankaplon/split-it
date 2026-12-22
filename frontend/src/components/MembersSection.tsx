@@ -4,23 +4,26 @@ import {type Currency, listMemberTotals} from '@/api/projects'
 import {queryKeys} from '@/api/queryKeys'
 import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
+import {TransferOwnershipDialog} from '@/components/TransferOwnershipDialog'
 import {initials} from '@/lib/initials'
 import {formatAmount} from '@/lib/money'
 
 interface MembersSectionProps {
   projectId: string
   currency: Currency
+  ownerId: string
   currentUserId: string
   memberName: (userId: string) => string
 }
 
-export function MembersSection({projectId, currency, currentUserId, memberName}: MembersSectionProps) {
+export function MembersSection({projectId, currency, ownerId, currentUserId, memberName}: MembersSectionProps) {
   const {t, i18n} = useTranslation()
   const totals = useQuery({
     queryKey: queryKeys.project.memberTotals(projectId),
     queryFn: () => listMemberTotals(projectId),
   })
   const format = (amount: number) => formatAmount(amount, currency, i18n.language)
+  const viewerIsOwner = ownerId === currentUserId
 
   return (
     <section aria-labelledby="members-heading" className="flex flex-col gap-2">
@@ -54,6 +57,11 @@ export function MembersSection({projectId, currency, currentUserId, memberName}:
                 <th scope="col" className="px-5 pt-4 pb-2 text-right font-normal">
                   {t('members.covered')}
                 </th>
+                {viewerIsOwner && (
+                  <th scope="col" className="px-5 pt-4 pb-2">
+                    <span className="sr-only">{t('members.actions')}</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -72,10 +80,31 @@ export function MembersSection({projectId, currency, currentUserId, memberName}:
                         <span className="truncate">
                           {memberId === currentUserId ? t('balances.you', {name}) : name}
                         </span>
+                        {memberId === ownerId && (
+                          <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
+                            {t('members.owner')}
+                          </span>
+                        )}
                       </span>
                     </th>
                     <td className="px-5 py-3 text-right font-mono tabular-nums">{format(sharesTotal)}</td>
                     <td className="px-5 py-3 text-right font-mono tabular-nums">{format(coveredTotal)}</td>
+                    {viewerIsOwner && (
+                      <td className="px-5 py-3 text-right">
+                        {memberId !== ownerId && (
+                          <TransferOwnershipDialog
+                            projectId={projectId}
+                            newOwnerId={memberId}
+                            newOwnerName={name}
+                            trigger={
+                              <Button variant="outline" size="sm" className="rounded-lg">
+                                {t('transferOwnership.trigger')}
+                              </Button>
+                            }
+                          />
+                        )}
+                      </td>
+                    )}
                   </tr>
                 )
               })}

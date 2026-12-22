@@ -207,6 +207,17 @@ const pl = {
     member: 'Uczestnik',
     shares: 'Udział',
     covered: 'Zapłacone',
+    owner: 'Właściciel',
+    actions: 'Akcje',
+  },
+  transferOwnership: {
+    trigger: 'Przekaż projekt',
+    title: 'Przekazać projekt użytkownikowi {{name}}?',
+    description:
+      '{{name}} zostanie właścicielem projektu i tylko on(a) będzie mógł(a) zapraszać nowych uczestników. Ty pozostaniesz uczestnikiem.',
+    cancel: 'Anuluj',
+    confirm: 'Przekaż',
+    error: 'Nie udało się przekazać projektu. Spróbuj ponownie.',
   },
   settlingHistory: {
     title: 'Historia rozliczeń',

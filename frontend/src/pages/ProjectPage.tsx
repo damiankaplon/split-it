@@ -300,6 +300,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
           <MembersSection
             projectId={project.id}
             currency={project.currency}
+            ownerId={project.ownerId}
             currentUserId={currentUserId}
             memberName={memberName}
           />

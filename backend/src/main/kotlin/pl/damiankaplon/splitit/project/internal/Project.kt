@@ -16,8 +16,7 @@ import java.util.UUID
 @Entity
 @Table(name = "project")
 class Project private constructor(
-    @Column(name = "owner_id", nullable = false)
-    val ownerId: String,
+    ownerId: String,
     @Column(name = "name", nullable = false)
     val name: String,
     /** Currency of every expense in the project; stored as its ISO 4217 code. */
@@ -30,6 +29,10 @@ class Project private constructor(
 ) {
     @Id
     val id: UUID = UUID.randomUUID()
+
+    @Column(name = "owner_id", nullable = false)
+    var ownerId: String = ownerId
+        protected set
 
     constructor(
         name: String,
@@ -52,6 +55,11 @@ class Project private constructor(
     val members: Set<ProjectMember> get() = _members
 
     fun hasMember(userId: String): Boolean = _members.any { it.userId == userId }
+
+    fun transferOwnershipTo(memberId: String) {
+        require(hasMember(memberId)) { "$memberId is not a member of project=$id" }
+        ownerId = memberId
+    }
 
     /**
      * Adds the member unless a member with the same user id already belongs to

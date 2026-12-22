@@ -209,6 +209,17 @@ const en: Translations = {
     member: 'Member',
     shares: 'Share',
     covered: 'Covered',
+    owner: 'Owner',
+    actions: 'Actions',
+  },
+  transferOwnership: {
+    trigger: 'Make owner',
+    title: 'Make {{name}} the owner?',
+    description:
+      '{{name}} becomes the owner of the project and the only one who can invite new members. You stay a member.',
+    cancel: 'Cancel',
+    confirm: 'Make owner',
+    error: "Couldn't transfer the ownership. Please try again.",
   },
   settlingHistory: {
     title: 'Settling history',

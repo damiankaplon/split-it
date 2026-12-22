@@ -46,6 +46,10 @@ export const listMembers = (projectId: string) => apiFetch<ProjectMember[]>(`/pr
 
 export const listMemberTotals = (projectId: string) => apiFetch<MemberTotals[]>(`/projects/${projectId}/members/totals`)
 
+/** Only the project owner may hand the project over, and only to one of its members. */
+export const transferOwnership = (projectId: string, memberId: string) =>
+  apiFetch<Project>(`/projects/${projectId}/owner`, {method: 'PUT', body: JSON.stringify({memberId})})
+
 /** Only the project owner may create invitations. Each token can be accepted once. */
 export const createInvitation = (projectId: string) =>
   apiFetch<Invitation>(`/projects/${projectId}/invitations`, {method: 'POST'})
