@@ -17,8 +17,10 @@ import {
   mergeTags,
 } from '@/api/expenses'
 import {type Currency, listMembers, listProjects, type Project, type ProjectMember} from '@/api/projects'
+import {BalancesOverview} from '@/components/BalancesOverview'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DebtsPanel} from '@/components/DebtsPanel'
+import {MembersSection} from '@/components/MembersSection'
 import {ExpenseDialog} from '@/components/ExpenseDialog'
 import {InfiniteScrollTrigger} from '@/components/InfiniteScrollTrigger'
 import {InviteDialog} from '@/components/InviteDialog'
@@ -68,6 +70,12 @@ type FeedStart =
   | {stage: 'loaded'; page: number}
 
 const TOP: FeedStart = {stage: 'loaded', page: 0}
+
+const TABS = ['feed', 'charts', 'members'] as const
+type Tab = (typeof TABS)[number]
+const DEFAULT_TAB: Tab = 'feed'
+
+const tabOf = (searchParams: URLSearchParams): Tab => TABS.find((tab) => tab === searchParams.get('tab')) ?? DEFAULT_TAB
 
 // Forbidden and not-found both mean the user can't see this project; other failures show the raw error.
 const errorMessage = (e: unknown) =>
@@ -157,7 +165,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
     return linkedExpenseId ? {stage: 'locatingLinked', expenseId: linkedExpenseId} : TOP
   })
   const [startFilters, setStartFilters] = useState(filters)
-  const tab = searchParams.get('tab') === 'charts' ? 'charts' : 'feed'
+  const tab = tabOf(searchParams)
 
   const total = useQuery({
     queryKey: queryKeys.project.expensesTotal(project.id, filters),
@@ -267,12 +275,28 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
 
       <Tabs
         value={tab}
-        onValueChange={(value) => setSearchParams(value === 'charts' ? {tab: value} : {}, {replace: true})}
+        onValueChange={(value) => setSearchParams(value === DEFAULT_TAB ? {} : {tab: value}, {replace: true})}
       >
         <TabsList>
           <TabsTrigger value="feed">{t('tabs.feed')}</TabsTrigger>
           <TabsTrigger value="charts">{t('tabs.charts')}</TabsTrigger>
+          <TabsTrigger value="members">{t('tabs.members')}</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="members">
+          <DebtsPanel
+            projectId={project.id}
+            currency={project.currency}
+            currentUserId={currentUserId}
+            memberName={memberName}
+          />
+          <MembersSection
+            projectId={project.id}
+            currency={project.currency}
+            currentUserId={currentUserId}
+            memberName={memberName}
+          />
+        </TabsContent>
 
         <TabsContent value="charts">
           <TagTotalsCharts
@@ -313,7 +337,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
         </TabsContent>
 
         <TabsContent value="feed">
-          <DebtsPanel
+          <BalancesOverview
             projectId={project.id}
             currency={project.currency}
             currentUserId={currentUserId}

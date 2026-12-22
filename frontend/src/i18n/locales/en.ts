@@ -167,7 +167,7 @@ const en: Translations = {
     editError: "Couldn't save the changes. Please try again.",
   },
   debts: {
-    title: 'Balances',
+    title: 'Settle up',
     loading: 'Loading balances…',
     error: "Couldn't load balances.",
     settled: "You're all settled up",
@@ -191,6 +191,24 @@ const en: Translations = {
     confirmError:
       "Couldn't confirm the payment; the debt may have shrunk since. Reject it so a new one can be requested.",
     actionError: "Couldn't save the change. Please try again.",
+  },
+  balances: {
+    title: 'Balances',
+    details: 'Details',
+    loading: 'Loading balances…',
+    error: "Couldn't load balances.",
+    you: '{{name}} (you)',
+    owed: 'Is owed {{amount}}',
+    owes: 'Owes {{amount}}',
+    settled: 'Settled up',
+  },
+  members: {
+    title: 'Members',
+    loading: 'Loading members…',
+    error: "Couldn't load members.",
+    member: 'Member',
+    shares: 'Share',
+    covered: 'Covered',
   },
   settle: {
     title: 'Settle up with {{name}}',
@@ -292,6 +310,7 @@ const en: Translations = {
   tabs: {
     feed: 'Feed',
     charts: 'Charts',
+    members: 'Members',
   },
   charts: {
     title: 'Expenses by tag',

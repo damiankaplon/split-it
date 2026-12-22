@@ -190,6 +190,24 @@ const pl = {
       'Nie udało się potwierdzić płatności — dług mógł się w międzyczasie zmniejszyć. Odrzuć ją, aby można było zgłosić nową.',
     actionError: 'Nie udało się zapisać zmiany. Spróbuj ponownie.',
   },
+  balances: {
+    title: 'Salda',
+    details: 'Szczegóły',
+    loading: 'Wczytywanie sald…',
+    error: 'Nie udało się wczytać sald.',
+    you: '{{name}} (Ty)',
+    owed: 'Do odebrania {{amount}}',
+    owes: 'Do oddania {{amount}}',
+    settled: 'Rozliczony(-a)',
+  },
+  members: {
+    title: 'Uczestnicy',
+    loading: 'Wczytywanie uczestników…',
+    error: 'Nie udało się wczytać uczestników.',
+    member: 'Uczestnik',
+    shares: 'Udział',
+    covered: 'Zapłacone',
+  },
   settle: {
     title: 'Rozlicz się z {{name}}',
     description:
@@ -291,6 +309,7 @@ const pl = {
   tabs: {
     feed: 'Tablica',
     charts: 'Wykresy',
+    members: 'Uczestnicy',
   },
   charts: {
     title: 'Wydatki według tagów',

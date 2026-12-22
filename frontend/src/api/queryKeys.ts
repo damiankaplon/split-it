@@ -23,6 +23,7 @@ export const queryKeys = {
   project: {
     all: project,
     members: (projectId: string) => [...project(projectId), 'members'] as const,
+    memberTotals: (projectId: string) => [...project(projectId), 'memberTotals'] as const,
     tags: (projectId: string) => [...project(projectId), 'tags'] as const,
     expenses: (projectId: string, filters: ExpenseFilters, startPage: number | null) =>
       [...project(projectId), 'expenses', filters, startPage] as const,
