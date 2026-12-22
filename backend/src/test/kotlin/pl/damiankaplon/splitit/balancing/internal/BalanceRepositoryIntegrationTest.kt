@@ -96,6 +96,15 @@ class BalanceRepositoryIntegrationTest
         }
 
         @Test
+        fun `finds a user's amount, 0 for a user without an entry`() {
+            val projectId = savedBalance(Expense(alice, 30_00, mapOf(bob to 10_00, carol to 20_00)))
+
+            assertThat(balances.amountOf(projectId, alice.value)).isEqualTo(30_00)
+            assertThat(balances.amountOf(projectId, carol.value)).isEqualTo(-20_00)
+            assertThat(balances.amountOf(projectId, dave.value)).isEqualTo(0)
+        }
+
+        @Test
         fun `follows the balance as it changes`() {
             val expense = Expense(alice, 20_00, mapOf(bob to 20_00))
             val projectId = savedBalance(expense)

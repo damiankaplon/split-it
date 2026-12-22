@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 @Component
 class LiveDebts(
     private val debts: Debts,
+    private val balances: BalanceRepository,
 ) {
     private val projectSubscriptions = ConcurrentHashMap<UUID, MutableSet<Subscriber>>()
 
@@ -25,10 +26,11 @@ class LiveDebts(
         val emitter: SseEmitter,
     )
 
-    private fun Subscriber.sendDebtsOf(projectId: UUID) {
+    private fun Subscriber.sendDebtsAndBalanceOf(projectId: UUID) {
         val debts: List<Debt> = this@LiveDebts.debts.of(projectId, this.userId)
-        val event = sseEvent(name = "debts", obj = debts)
-        this.send(event)
+        this.send(sseEvent(name = "debts", obj = debts))
+        val balance = OwnBalance(balances.amountOf(projectId, this.userId))
+        this.send(sseEvent(name = "balance", obj = balance))
     }
 
     private fun Subscriber.send(event: SseEmitter.SseEventBuilder) {
@@ -60,21 +62,21 @@ class LiveDebts(
         subscribers += subscriber
         subscriber.emitter.onCompletion { subscribers -= subscriber }
         subscriber.emitter.onError { subscribers -= subscriber }
-        synchronized(subscribers) { subscriber.sendDebtsOf(projectId) }
+        synchronized(subscribers) { subscriber.sendDebtsAndBalanceOf(projectId) }
         return subscriber.emitter
     }
 
     /**
      * Sending under the project's lock and reading the debts while holding it
      * means that, however publications race, the last one sent carries the
-     * latest debts.
+     * latest debts and balance.
      */
     @Async
     fun publish(projectId: UUID) {
         val subscribers = projectSubscriptions[projectId] ?: return
         synchronized(subscribers) {
             subscribers.forEach { subscriber ->
-                subscriber.sendDebtsOf(projectId)
+                subscriber.sendDebtsAndBalanceOf(projectId)
             }
         }
     }

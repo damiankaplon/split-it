@@ -47,6 +47,12 @@ class LiveDebtsIntegrationTest
                 .map { strictJsonMapper.readValue(it.groupValues[1], jacksonTypeRef<List<Debt>>()) }
                 .toList()
 
+        private fun MockHttpServletResponse.balancesSent(): List<OwnBalance> =
+            Regex("event:balance\ndata:(.*)\n")
+                .findAll(contentAsString)
+                .map { strictJsonMapper.readValue(it.groupValues[1], OwnBalance::class.java) }
+                .toList()
+
         private fun aliceSplitsWithBob(amount: Int) =
             handler.handle(
                 ExpenseEvent.ExpenseCreated(
@@ -73,6 +79,21 @@ class LiveDebtsIntegrationTest
 
             aliceSplitsWithBob(10_00)
             eventually { assertThat(stream.debtsSent()).last().isEqualTo(listOf(Debt(bob, alice, 25_00))) }
+        }
+
+        @Test
+        fun `a subscriber gets their own balance at once and again after every change`() {
+            val aliceStream = subscribe(alice)
+            val bobStream = subscribe(bob)
+            val carolStream = subscribe(carol)
+
+            aliceSplitsWithBob(40_00)
+
+            eventually {
+                assertThat(aliceStream.balancesSent()).containsExactly(OwnBalance(0), OwnBalance(20_00))
+                assertThat(bobStream.balancesSent()).containsExactly(OwnBalance(0), OwnBalance(-20_00))
+                assertThat(carolStream.balancesSent()).containsExactly(OwnBalance(0), OwnBalance(0))
+            }
         }
 
         @Test

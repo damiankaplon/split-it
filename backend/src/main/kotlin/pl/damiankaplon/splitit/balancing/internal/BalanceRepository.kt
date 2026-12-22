@@ -41,6 +41,21 @@ interface BalanceRepository : JpaRepository<Balance, UUID> {
         userId: String,
     ): List<Transfer>
 
+    /** Read without locking the [Balance], unlike [findByProjectId]. */
+    @Query(
+        nativeQuery = true,
+        value = "select amount from balance_entry where project_id = :projectId and user_id = :userId",
+    )
+    fun findAmountByProjectIdAndUserId(
+        projectId: UUID,
+        userId: String,
+    ): Long?
+
+    fun amountOf(
+        projectId: UUID,
+        userId: String,
+    ): Long = findAmountByProjectIdAndUserId(projectId, userId) ?: 0
+
     /**
      * Creates the project's empty [Balance] unless it already exists, also
      * when another transaction is creating it at the same time.
