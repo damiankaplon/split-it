@@ -73,6 +73,7 @@ class LiveDebtsIntegrationTest
 
             aliceSplitsWithBob(10_00)
             eventually { assertThat(stream.debtsSent()).last().isEqualTo(listOf(Debt(bob, alice, 25_00))) }
+            assertThat(stream.contentAsString).doesNotContain("event:balance")
         }
 
         @Test

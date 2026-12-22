@@ -19,6 +19,13 @@ export interface ProjectMember {
   name: string
 }
 
+/** Amounts in minor units; a positive `balance` is owed to the member, a negative one they owe. */
+export interface MemberTotals {
+  memberId: string
+  sharesTotal: number
+  coveredTotal: number
+}
+
 export interface Invitation {
   projectId: string
   token: string
@@ -35,6 +42,12 @@ export const createProject = (name: string, currency: string) =>
   apiFetch<Project>('/projects', {method: 'POST', body: JSON.stringify({name, currency})})
 
 export const listMembers = (projectId: string) => apiFetch<ProjectMember[]>(`/projects/${projectId}`)
+
+export const listMemberTotals = (projectId: string) => apiFetch<MemberTotals[]>(`/projects/${projectId}/members/totals`)
+
+/** Only the project owner may hand the project over, and only to one of its members. */
+export const transferOwnership = (projectId: string, memberId: string) =>
+  apiFetch<Project>(`/projects/${projectId}/owner`, {method: 'PUT', body: JSON.stringify({memberId})})
 
 /** Only the project owner may create invitations. Each token can be accepted once. */
 export const createInvitation = (projectId: string) =>

@@ -190,6 +190,45 @@ const pl = {
       'Nie udało się potwierdzić płatności — dług mógł się w międzyczasie zmniejszyć. Odrzuć ją, aby można było zgłosić nową.',
     actionError: 'Nie udało się zapisać zmiany. Spróbuj ponownie.',
   },
+  balance: {
+    title: 'Twoje saldo',
+    details: 'Szczegóły',
+    loading: 'Wczytywanie salda…',
+    error: 'Nie udało się wczytać salda. Ponowne łączenie…',
+    owed: 'Do odebrania {{amount}}',
+    owes: 'Do oddania {{amount}}',
+    settled: 'Jesteś rozliczony(-a)',
+  },
+  members: {
+    title: 'Uczestnicy',
+    you: '{{name}} (Ty)',
+    loading: 'Wczytywanie uczestników…',
+    error: 'Nie udało się wczytać uczestników.',
+    member: 'Uczestnik',
+    shares: 'Udział',
+    covered: 'Zapłacone',
+    owner: 'Właściciel',
+    actions: 'Akcje',
+  },
+  transferOwnership: {
+    trigger: 'Przekaż projekt',
+    title: 'Przekazać projekt użytkownikowi {{name}}?',
+    description:
+      '{{name}} zostanie właścicielem projektu i tylko on(a) będzie mógł(a) zapraszać nowych uczestników. Ty pozostaniesz uczestnikiem.',
+    cancel: 'Anuluj',
+    confirm: 'Przekaż',
+    error: 'Nie udało się przekazać projektu. Spróbuj ponownie.',
+  },
+  settlingHistory: {
+    title: 'Historia rozliczeń',
+    show: 'Pokaż',
+    hide: 'Ukryj',
+    loading: 'Wczytywanie historii…',
+    error: 'Nie udało się wczytać historii rozliczeń.',
+    empty: 'Nie masz jeszcze potwierdzonych rozliczeń.',
+    paid: 'Oddałeś(-aś) {{name}}',
+    received: '{{name}} oddał(a) Ci',
+  },
   settle: {
     title: 'Rozlicz się z {{name}}',
     description:
@@ -291,6 +330,7 @@ const pl = {
   tabs: {
     feed: 'Tablica',
     charts: 'Wykresy',
+    members: 'Uczestnicy',
   },
   charts: {
     title: 'Wydatki według tagów',

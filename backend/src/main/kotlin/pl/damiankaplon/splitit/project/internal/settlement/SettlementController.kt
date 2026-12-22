@@ -56,6 +56,38 @@ class SettlementController(
         return settlements.findAll(spec, oldestFirst).map { it.toResponse() }
     }
 
+    data class ConfirmedSettlementResponse(
+        val id: UUID,
+        val debtorId: String,
+        val creditorId: String,
+        val amount: Int,
+        val confirmedAt: Instant,
+    )
+
+    @GetMapping("/projects/{projectId}/settlements/confirmed")
+    @Transactional(readOnly = true)
+    fun listConfirmed(
+        @PathVariable projectId: UUID,
+        @AuthenticationPrincipal jwt: Jwt,
+    ): List<ConfirmedSettlementResponse> {
+        val currentUserId = jwt.userIdOrThrow()
+        val spec =
+            SettlementSpecifications
+                .inProject(projectId)
+                .and(SettlementSpecifications.hasStatus(Settlement.Status.CONFIRMED))
+                .and(SettlementSpecifications.involves(currentUserId))
+        val newestFirst = Sort.by(Sort.Order.desc(Settlement::resolvedAt.name))
+        return settlements.findAll(spec, newestFirst).map {
+            ConfirmedSettlementResponse(
+                id = it.id,
+                debtorId = it.debtor.value,
+                creditorId = it.creditor.value,
+                amount = it.amount,
+                confirmedAt = checkNotNull(it.resolvedAt) { "Confirmed settlement ${it.id} has no resolution time" },
+            )
+        }
+    }
+
     data class SettlementRequest(
         @field:NotBlank val creditorId: String,
         @field:Positive val amount: Int,

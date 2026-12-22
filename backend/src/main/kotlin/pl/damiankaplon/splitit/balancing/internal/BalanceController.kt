@@ -16,6 +16,7 @@ import java.util.UUID
 class BalanceController(
     private val debts: Debts,
     private val liveDebts: LiveDebts,
+    private val liveBalance: LiveBalance,
 ) {
     @GetMapping("/debts")
     fun listDebts(
@@ -28,4 +29,10 @@ class BalanceController(
         @PathVariable projectId: UUID,
         @AuthenticationPrincipal jwt: Jwt,
     ): SseEmitter = liveDebts.subscribe(projectId, jwt.subjectOrThrow())
+
+    @GetMapping("/balance/live", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    fun liveBalance(
+        @PathVariable projectId: UUID,
+        @AuthenticationPrincipal jwt: Jwt,
+    ): SseEmitter = liveBalance.subscribe(projectId, jwt.subjectOrThrow())
 }

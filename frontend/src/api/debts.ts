@@ -21,29 +21,52 @@ export interface Settlement {
   createdAt: string
 }
 
-interface DebtsListener {
-  onDebts: (debts: Debt[]) => void
+export interface ConfirmedSettlement {
+  id: string
+  debtorId: string
+  creditorId: string
+  amount: number
+  confirmedAt: string
+}
+
+/** In minor units: positive means the group owes the current user, negative that they owe the group. */
+export interface OwnBalance {
+  amount: number
+}
+
+export interface LiveListener<T> {
+  onState: (state: T) => void
   onConnectionFailed: () => void
 }
 
 /**
- * The current user's open debts in the project, biggest first: at once and after every change. Reconnects by
- * itself, so `onDebts` follows `onConnectionFailed` once the server is back. Returns what closes it.
+ * Sends the state at once and after every change. Reconnects by itself, so `onState` follows `onConnectionFailed`
+ * once the server is back. Returns what closes it.
  */
-export function subscribeToDebts(projectId: string, {onDebts, onConnectionFailed}: DebtsListener) {
-  const debts = createEventSource({
-    url: apiUrl(`/projects/${projectId}/debts/live`),
+function subscribeToProjectState<T>(path: string, eventName: string, {onState, onConnectionFailed}: LiveListener<T>) {
+  const stream = createEventSource({
+    url: apiUrl(path),
     fetch: authorizedStreamFetch(onConnectionFailed),
     onMessage: ({event, data}) => {
-      if (event === 'debts') onDebts(JSON.parse(data) as Debt[])
+      if (event === eventName) onState(JSON.parse(data) as T)
     },
   })
-  return () => debts.close()
+  return () => stream.close()
 }
+
+/** The current user's open debts in the project, biggest first. */
+export const subscribeToDebts = (projectId: string, listener: LiveListener<Debt[]>) =>
+  subscribeToProjectState(`/projects/${projectId}/debts/live`, 'debts', listener)
+
+export const subscribeToBalance = (projectId: string, listener: LiveListener<OwnBalance>) =>
+  subscribeToProjectState(`/projects/${projectId}/balance/live`, 'balance', listener)
 
 /** Pending settlements the current user requested or has to confirm. */
 export const listPendingSettlements = (projectId: string) =>
   apiFetch<Settlement[]>(`/projects/${projectId}/settlements`)
+
+export const listConfirmedSettlements = (projectId: string) =>
+  apiFetch<ConfirmedSettlement[]>(`/projects/${projectId}/settlements/confirmed`)
 
 /**
  * The current user asks `creditorId` to confirm receiving `amount`. The backend doesn't check it against

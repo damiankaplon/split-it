@@ -10,7 +10,7 @@ import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
 import {initials} from '@/lib/initials'
 import {amountParts, formatAmount} from '@/lib/money'
-import {useLiveDebts} from '@/lib/useLiveDebts'
+import {useLiveDebts} from '@/lib/useLiveState'
 import {cn} from '@/lib/utils'
 
 /** One counterpart of the current user: the open debt between them and the settlement awaiting confirmation. */
@@ -56,6 +56,7 @@ export function DebtsPanel({projectId, currency, currentUserId, memberName}: Deb
     } finally {
       setResolving(null)
       void queryClient.invalidateQueries({queryKey: queryKeys.project.pendingSettlements(projectId)})
+      void queryClient.invalidateQueries({queryKey: queryKeys.project.settlingHistory(projectId)})
     }
   }
 

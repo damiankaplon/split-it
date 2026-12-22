@@ -167,7 +167,7 @@ const en: Translations = {
     editError: "Couldn't save the changes. Please try again.",
   },
   debts: {
-    title: 'Balances',
+    title: 'Settle up',
     loading: 'Loading balances…',
     error: "Couldn't load balances.",
     settled: "You're all settled up",
@@ -191,6 +191,45 @@ const en: Translations = {
     confirmError:
       "Couldn't confirm the payment; the debt may have shrunk since. Reject it so a new one can be requested.",
     actionError: "Couldn't save the change. Please try again.",
+  },
+  balance: {
+    title: 'Your balance',
+    details: 'Details',
+    loading: 'Loading your balance…',
+    error: "Couldn't load your balance. Reconnecting…",
+    owed: "You're owed {{amount}}",
+    owes: 'You owe {{amount}}',
+    settled: "You're settled up",
+  },
+  members: {
+    title: 'Members',
+    you: '{{name}} (you)',
+    loading: 'Loading members…',
+    error: "Couldn't load members.",
+    member: 'Member',
+    shares: 'Share',
+    covered: 'Covered',
+    owner: 'Owner',
+    actions: 'Actions',
+  },
+  transferOwnership: {
+    trigger: 'Make owner',
+    title: 'Make {{name}} the owner?',
+    description:
+      '{{name}} becomes the owner of the project and the only one who can invite new members. You stay a member.',
+    cancel: 'Cancel',
+    confirm: 'Make owner',
+    error: "Couldn't transfer the ownership. Please try again.",
+  },
+  settlingHistory: {
+    title: 'Settling history',
+    show: 'Show',
+    hide: 'Hide',
+    loading: 'Loading history…',
+    error: "Couldn't load the settling history.",
+    empty: 'You have no confirmed settlements yet.',
+    paid: 'You paid {{name}}',
+    received: '{{name}} paid you',
   },
   settle: {
     title: 'Settle up with {{name}}',
@@ -292,6 +331,7 @@ const en: Translations = {
   tabs: {
     feed: 'Feed',
     charts: 'Charts',
+    members: 'Members',
   },
   charts: {
     title: 'Expenses by tag',

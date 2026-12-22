@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
@@ -52,6 +53,28 @@ class ProjectController(
         val memberId: String,
         val name: String,
     )
+
+    data class TransferOwnershipRequest(
+        @field:NotBlank val memberId: String,
+    )
+
+    @PutMapping("/projects/{projectId}/owner")
+    @Transactional
+    fun transferOwnership(
+        @PathVariable projectId: UUID,
+        @Valid @RequestBody request: TransferOwnershipRequest,
+        @AuthenticationPrincipal jwt: Jwt,
+    ): ProjectResponse {
+        val project = projects.findByIdOrThrow(projectId)
+        if (project.ownerId != jwt.subjectOrThrow()) {
+            throw ResponseStatusException(HttpStatus.FORBIDDEN, "Not project=$projectId owner")
+        }
+        if (!project.hasMember(request.memberId)) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "${request.memberId} is not project=$projectId member")
+        }
+        project.transferOwnershipTo(request.memberId)
+        return project.toResponse()
+    }
 
     @PostMapping("/projects")
     @ResponseStatus(HttpStatus.CREATED)
