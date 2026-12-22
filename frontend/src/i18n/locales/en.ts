@@ -210,6 +210,16 @@ const en: Translations = {
     shares: 'Share',
     covered: 'Covered',
   },
+  settlingHistory: {
+    title: 'Settling history',
+    show: 'Show',
+    hide: 'Hide',
+    loading: 'Loading history…',
+    error: "Couldn't load the settling history.",
+    empty: 'You have no confirmed settlements yet.',
+    paid: 'You paid {{name}}',
+    received: '{{name}} paid you',
+  },
   settle: {
     title: 'Settle up with {{name}}',
     description:

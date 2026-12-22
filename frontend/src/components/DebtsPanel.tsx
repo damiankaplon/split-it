@@ -57,6 +57,7 @@ export function DebtsPanel({projectId, currency, currentUserId, memberName}: Deb
       setResolving(null)
       void queryClient.invalidateQueries({queryKey: queryKeys.project.pendingSettlements(projectId)})
       void queryClient.invalidateQueries({queryKey: queryKeys.project.memberTotals(projectId)})
+      void queryClient.invalidateQueries({queryKey: queryKeys.project.settlingHistory(projectId)})
     }
   }
 

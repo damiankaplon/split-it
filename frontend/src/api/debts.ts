@@ -21,6 +21,14 @@ export interface Settlement {
   createdAt: string
 }
 
+export interface ConfirmedSettlement {
+  id: string
+  debtorId: string
+  creditorId: string
+  amount: number
+  confirmedAt: string
+}
+
 interface DebtsListener {
   onDebts: (debts: Debt[]) => void
   onConnectionFailed: () => void
@@ -44,6 +52,9 @@ export function subscribeToDebts(projectId: string, {onDebts, onConnectionFailed
 /** Pending settlements the current user requested or has to confirm. */
 export const listPendingSettlements = (projectId: string) =>
   apiFetch<Settlement[]>(`/projects/${projectId}/settlements`)
+
+export const listConfirmedSettlements = (projectId: string) =>
+  apiFetch<ConfirmedSettlement[]>(`/projects/${projectId}/settlements/confirmed`)
 
 /**
  * The current user asks `creditorId` to confirm receiving `amount`. The backend doesn't check it against

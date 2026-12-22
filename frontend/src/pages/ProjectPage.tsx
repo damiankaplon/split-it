@@ -21,6 +21,7 @@ import {BalancesOverview} from '@/components/BalancesOverview'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DebtsPanel} from '@/components/DebtsPanel'
 import {MembersSection} from '@/components/MembersSection'
+import {SettlingHistorySection} from '@/components/SettlingHistorySection'
 import {ExpenseDialog} from '@/components/ExpenseDialog'
 import {InfiniteScrollTrigger} from '@/components/InfiniteScrollTrigger'
 import {InviteDialog} from '@/components/InviteDialog'
@@ -285,6 +286,12 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
 
         <TabsContent value="members">
           <DebtsPanel
+            projectId={project.id}
+            currency={project.currency}
+            currentUserId={currentUserId}
+            memberName={memberName}
+          />
+          <SettlingHistorySection
             projectId={project.id}
             currency={project.currency}
             currentUserId={currentUserId}

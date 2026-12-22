@@ -31,6 +31,7 @@ export const queryKeys = {
       [...project(projectId), 'expensesTotal', filters] as const,
     locate: (projectId: string, expenseId: string | null) => [...project(projectId), 'locate', expenseId] as const,
     pendingSettlements: (projectId: string) => [...project(projectId), 'pendingSettlements'] as const,
+    settlingHistory: (projectId: string) => [...project(projectId), 'settlingHistory'] as const,
     tagTotals: (projectId: string) => [...project(projectId), 'tagTotals'] as const,
     tagExpenses: (projectId: string) => [...project(projectId), 'tagExpenses'] as const,
   },

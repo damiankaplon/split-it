@@ -208,6 +208,16 @@ const pl = {
     shares: 'Udział',
     covered: 'Zapłacone',
   },
+  settlingHistory: {
+    title: 'Historia rozliczeń',
+    show: 'Pokaż',
+    hide: 'Ukryj',
+    loading: 'Wczytywanie historii…',
+    error: 'Nie udało się wczytać historii rozliczeń.',
+    empty: 'Nie masz jeszcze potwierdzonych rozliczeń.',
+    paid: 'Oddałeś(-aś) {{name}}',
+    received: '{{name}} oddał(a) Ci',
+  },
   settle: {
     title: 'Rozlicz się z {{name}}',
     description:

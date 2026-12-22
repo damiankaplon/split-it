@@ -9,6 +9,7 @@ import pl.damiankaplon.splitit.RollbackIntegrationTest
 import pl.damiankaplon.splitit.jsonBody
 import pl.damiankaplon.splitit.project.internal.Project
 import pl.damiankaplon.splitit.project.internal.settlement.Settlement
+import pl.damiankaplon.splitit.project.internal.settlement.SettlementController.ConfirmedSettlementResponse
 import pl.damiankaplon.splitit.project.internal.settlement.SettlementController.SettlementRequest
 import pl.damiankaplon.splitit.project.internal.settlement.SettlementController.SettlementResponse
 import pl.damiankaplon.splitit.rawJsonBody
@@ -187,5 +188,36 @@ class SettlementEndpointsIntegrationTest : RollbackIntegrationTest() {
 
         assertThat(pendingIds(project, "stranger-id")).isEmpty()
         resolve(id, "confirm", "stranger-id").andExpect { status { isNotFound() } }
+    }
+
+    private fun confirmedHistory(
+        project: Project,
+        userId: String,
+    ): List<ConfirmedSettlementResponse> =
+        mockMvc
+            .get("/projects/${project.id}/settlements/confirmed") { with(asUser(userId)) }
+            .andExpect { status { isOk() } }
+            .strictResponseBody<List<ConfirmedSettlementResponse>>()
+
+    @Test
+    fun `the settling history holds only the user's confirmed settlements, newest first`() {
+        val project = projectWith("alice-id", "bob-id", "carol-id")
+        val first = requestSettlement(project, "bob-id", SettlementRequest("alice-id", 1000)).settlementId()
+        resolve(first, "confirm", "alice-id").andExpect { status { isOk() } }
+        val second = requestSettlement(project, "alice-id", SettlementRequest("bob-id", 200)).settlementId()
+        resolve(second, "confirm", "bob-id").andExpect { status { isOk() } }
+        val rejected = requestSettlement(project, "bob-id", SettlementRequest("alice-id", 300)).settlementId()
+        resolve(rejected, "reject", "alice-id").andExpect { status { isOk() } }
+        requestSettlement(project, "alice-id", SettlementRequest("bob-id", 400)).andExpect { status { isCreated() } }
+        val othersSettlement = requestSettlement(project, "carol-id", SettlementRequest("alice-id", 500)).settlementId()
+        resolve(othersSettlement, "confirm", "alice-id").andExpect { status { isOk() } }
+
+        val history = confirmedHistory(project, "bob-id")
+
+        assertThat(history.map { it.id }).containsExactly(second, first)
+        assertThat(history.first())
+            .extracting({ it.debtorId }, { it.creditorId }, { it.amount })
+            .containsExactly("alice-id", "bob-id", 200)
+        assertThat(history.first().confirmedAt).isAfter(history.last().confirmedAt)
     }
 }
