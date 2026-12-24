@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dialog'
 import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
+import {TagPicker} from '@/components/TagPicker'
 import {inputValueToInstant, instantToInputValue, nowInputValue} from '@/lib/instants'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, PROJECT_CURRENCIES, toMinorUnits, zeroAmount} from '@/lib/money'
 import {PERSONAL_TAG_SUGGESTER, useSuggestedTag} from '@/lib/tagSuggestion'
@@ -185,20 +186,7 @@ export function PersonalExpenseDialog({
                 {t('personalExpenseDialog.tagLabel')}
                 <span className="font-normal text-muted-foreground">{t('personalExpenseDialog.optional')}</span>
               </Label>
-              <Input
-                id="personal-expense-tag"
-                list="personal-expense-tag-options"
-                placeholder={t('personalExpenseDialog.tagPlaceholder')}
-                className="h-11 rounded-lg"
-                value={tag}
-                onChange={(e) => setTypedTag(e.target.value)}
-                autoComplete="off"
-              />
-              <datalist id="personal-expense-tag-options">
-                {tags.map(({name}) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
+              <TagPicker id="personal-expense-tag" value={tag} tags={tags} onChange={setTypedTag} />
               {!editing && (
                 <p className={cn('text-[13px] text-muted-foreground', !tagIsSuggested && 'invisible')}>
                   {t('personalExpenseDialog.tagSuggested')}

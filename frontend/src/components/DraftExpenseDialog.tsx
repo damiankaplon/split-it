@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
+import {TagPicker} from '@/components/TagPicker'
 import type {DraftExpense} from '@/lib/aiImport'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, toMinorUnits, zeroAmount} from '@/lib/money'
 import {type TagSuggester, useSuggestedTag} from '@/lib/tagSuggestion'
@@ -149,20 +150,7 @@ export function DraftExpenseDialog({draft, currencies, tags, tagSuggester, trigg
                 {t('expenseDialog.tagLabel')}
                 <span className="font-normal text-muted-foreground">{t('expenseDialog.optional')}</span>
               </Label>
-              <Input
-                id="draft-tag"
-                list="draft-tag-options"
-                placeholder={t('expenseDialog.tagPlaceholder')}
-                className="h-11 rounded-lg"
-                value={tag}
-                onChange={(e) => setTypedTag(e.target.value)}
-                autoComplete="off"
-              />
-              <datalist id="draft-tag-options">
-                {tags.map(({name}) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
+              <TagPicker id="draft-tag" value={tag} tags={tags} onChange={setTypedTag} />
               <p className={cn('text-[13px] text-muted-foreground', !tagIsSuggested && 'invisible')}>
                 {t('expenseDialog.tagSuggested')}
               </p>
