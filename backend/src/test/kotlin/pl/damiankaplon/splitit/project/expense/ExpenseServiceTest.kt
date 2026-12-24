@@ -13,7 +13,6 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.access.AccessDeniedException
 import pl.damiankaplon.splitit.PLN
 import pl.damiankaplon.splitit.kernel.ExpenseData
-import pl.damiankaplon.splitit.kernel.Time
 import pl.damiankaplon.splitit.kernel.UserId
 import pl.damiankaplon.splitit.project.ExpenseEvent
 import pl.damiankaplon.splitit.project.ExpenseEvent.Split
@@ -41,8 +40,6 @@ class ExpenseServiceTest {
     private val expenses = mock(ExpenseRepository::class.java)
     private val projects = mock(ProjectRepository::class.java)
     private val events = mock(ApplicationEventPublisher::class.java)
-    private val time = mock(Time::class.java)
-    private val now = Instant.parse("2026-10-05T08:00:00Z")
 
     private val service =
         ExpenseService(
@@ -50,13 +47,11 @@ class ExpenseServiceTest {
             tags = mock(ExpenseTagRepository::class.java),
             projects = projects,
             events = events,
-            time = time,
         )
 
     init {
-        `when`(time.now()).thenReturn(now)
         `when`(projects.findByIdOrThrow(project.id)).thenReturn(project)
-        `when`(expenses.save(any(Expense::class.java))).thenAnswer { it.arguments[0] }
+        `when`(expenses.saveAndFlush(any(Expense::class.java))).thenAnswer { it.arguments[0] }
     }
 
     private fun data(amount: Int) = ExpenseData("Dinner", date, amount, PLN)
@@ -78,7 +73,7 @@ class ExpenseServiceTest {
             } else {
                 splits.mapTo(mutableSetOf()) { ExpenseSplit(it.first, it.second) }
             }
-        val expense = Expense(project.id, data(amount), null, createdBy.value, date, expenseSplits)
+        val expense = Expense(project.id, data(amount), null, createdBy.value, expenseSplits)
         `when`(expenses.findByIdAndProjectIdOrThrow(expense.id, project.id)).thenReturn(expense)
         return expense
     }
@@ -94,14 +89,6 @@ class ExpenseServiceTest {
         expense: Expense,
         amount: Int,
     ) = service.update(project.id, expense.id, details(amount))
-
-    @Test
-    fun `a new expense records when it was added, apart from its date`() {
-        val expense = service.create(project.id, alice, details(1000))
-
-        assertThat(expense.createdAt).isEqualTo(now)
-        assertThat(expense.data.date).isEqualTo(date)
-    }
 
     @Test
     fun `a new expense is split equally among the members and published with the splits`() {
