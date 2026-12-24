@@ -49,7 +49,7 @@ import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs'
 import {initials} from '@/lib/initials'
 import {type DateRange, dateRangeQuery, EMPTY_DATE_RANGE, isDateRangeSet} from '@/lib/dateRange'
 import {useDebouncedValue} from '@/lib/useDebouncedValue'
-import {formatInstant} from '@/lib/instants'
+import {formatInstant, isSameDay} from '@/lib/instants'
 import {formatAmount, formatAmountWithoutCurrency} from '@/lib/money'
 import {cn} from '@/lib/utils'
 
@@ -572,6 +572,7 @@ function ExpenseRow({
   const dateTimeFormat = {dateStyle: 'medium', timeStyle: 'short'} as const
   const date = formatInstant(expense.date, locale, dateTimeFormat)
   const addedAt = formatInstant(expense.createdAt, locale, dateTimeFormat)
+  const addedOnAnotherDay = !isSameDay(expense.createdAt, expense.date)
   return (
     <li
       id={expenseElementId(expense.id)}
@@ -615,7 +616,7 @@ function ExpenseRow({
           <span className="sr-only">{isMine ? t('project.addedByYou') : t('project.addedBy', {name: author})}</span>
           <span className="col-span-3 col-start-2 row-span-2 row-start-2 flex min-w-0 flex-col text-[13px] text-muted-foreground">
             <span className="truncate">{date}</span>
-            {addedAt !== date && <span>{t('project.addedOn', {date: addedAt})}</span>}
+            {addedOnAnotherDay && <span>{t('project.addedOn', {date: addedAt})}</span>}
           </span>
           {/* Spans to the row's end, so a long tag gets the width the amount column leaves empty */}
           {expense.tag && (
