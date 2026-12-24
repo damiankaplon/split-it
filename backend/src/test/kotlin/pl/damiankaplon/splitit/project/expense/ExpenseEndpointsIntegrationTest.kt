@@ -496,6 +496,46 @@ class ExpenseEndpointsIntegrationTest
         }
 
         @Test
+        fun `a member deletes the expense they created`() {
+            val project = projectWithMember("alice-id")
+            testData.addMember(project, "bob-id")
+            val expenseId = testData.createExpense(project, "bob-id")
+
+            mockMvc
+                .delete("/projects/${project.id}/expenses/$expenseId") { with(asUser("bob-id")) }
+                .andExpect { status { isNoContent() } }
+
+            assertThat(expenses.existsById(expenseId)).isFalse()
+        }
+
+        @Test
+        fun `the project owner deletes an expense another member created`() {
+            val project = projectWithMember("alice-id")
+            testData.addMember(project, "bob-id")
+            val expenseId = testData.createExpense(project, "bob-id")
+
+            mockMvc
+                .delete("/projects/${project.id}/expenses/$expenseId") { with(asUser("alice-id")) }
+                .andExpect { status { isNoContent() } }
+
+            assertThat(expenses.existsById(expenseId)).isFalse()
+        }
+
+        @Test
+        fun `a member who neither created the expense nor owns the project cannot delete it`() {
+            val project = projectWithMember("alice-id")
+            testData.addMember(project, "bob-id")
+            testData.addMember(project, "carol-id")
+            val expenseId = testData.createExpense(project, "bob-id")
+
+            mockMvc
+                .delete("/projects/${project.id}/expenses/$expenseId") { with(asUser("carol-id")) }
+                .andExpect { status { isForbidden() } }
+
+            assertThat(expenses.existsById(expenseId)).isTrue()
+        }
+
+        @Test
         fun `expense of another project is not found`() {
             val rome = projectWithMember("alice-id")
             val paris = projectWithMember("alice-id")

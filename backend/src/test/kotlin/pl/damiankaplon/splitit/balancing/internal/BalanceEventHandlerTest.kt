@@ -104,6 +104,20 @@ class BalanceEventHandlerTest {
     }
 
     @Test
+    fun `an expense deleted after it was settled up makes its payer owe the others back`() {
+        val created = created(40_00)
+        val confirmed = SettlementEvent.SettlementConfirmed(projectId, debtor = bob, creditor = alice, amount = 20_00)
+        handler.handle(created)
+        handler.handle(confirmed)
+        assertThat(balance.settlements()).isEmpty()
+
+        val deleted = ExpenseEvent.ExpenseDeleted(projectId, created.expenseId, alice, 40_00, created.splits)
+        repeat(2) { handler.handle(deleted) }
+
+        assertThat(balance.settlements()).containsExactly(Transfer(alice, bob, 20_00))
+    }
+
+    @Test
     fun `applies a confirmed settlement once, however often it is delivered`() {
         val confirmed = SettlementEvent.SettlementConfirmed(projectId, debtor = bob, creditor = alice, amount = 5_00)
 
