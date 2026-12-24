@@ -51,7 +51,7 @@ class ExpenseServiceTest {
 
     init {
         `when`(projects.findByIdOrThrow(project.id)).thenReturn(project)
-        `when`(expenses.saveAndFlush(any(Expense::class.java))).thenAnswer { it.arguments[0] }
+        `when`(expenses.save(any(Expense::class.java))).thenAnswer { it.arguments[0] }
     }
 
     private fun data(amount: Int) = ExpenseData("Dinner", date, amount, PLN)

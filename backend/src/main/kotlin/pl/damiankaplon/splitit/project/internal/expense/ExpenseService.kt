@@ -53,7 +53,7 @@ class ExpenseService(
                 tag = tag,
                 createdBy = payer.value,
                 splits = project.split(data.amount),
-            ).let(expenses::saveAndFlush)
+            ).let(expenses::save)
 
         events.publishEvent(
             ExpenseEvent.ExpenseCreated(
