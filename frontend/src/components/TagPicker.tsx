@@ -1,10 +1,12 @@
-import {type KeyboardEvent, type ReactNode, useState} from 'react'
-import {Check, ChevronDown, Plus} from 'lucide-react'
+import {type KeyboardEvent, useState} from 'react'
+import {ChevronDown} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import type {Tag} from '@/api/expenses'
 import {TagBadge} from '@/components/TagBadge'
+import {Button} from '@/components/ui/button'
 import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger} from '@/components/ui/dialog'
 import {Input} from '@/components/ui/input'
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select'
 
 interface TagPickerProps {
   id: string
@@ -12,6 +14,9 @@ interface TagPickerProps {
   tags: Tag[]
   onChange: (name: string) => void
 }
+
+// Radix Select rejects an empty item value; tag names are trimmed, so none can be a single space.
+const NO_TAG = ' '
 
 const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 
@@ -21,9 +26,10 @@ export function TagPicker({id, value, tags, onChange}: TagPickerProps) {
   const [typed, setTyped] = useState('')
 
   const name = typed.trim()
-  const matching = tags.filter((tag) => tag.name.toLocaleLowerCase().includes(name.toLocaleLowerCase()))
-  const existing = tags.find((tag) => sameName(tag.name, name))
-  const colorOf = (wanted: string) => tags.find((tag) => sameName(tag.name, wanted))?.color
+  const listed = (wanted: string) => tags.find((tag) => sameName(tag.name, wanted))
+  const colorOf = (wanted: string) => listed(wanted)?.color
+  const unsaved = value !== '' && !listed(value) ? [value] : []
+  const options = [...tags.map((tag) => tag.name), ...unsaved]
 
   const onOpenChange = (next: boolean) => {
     setOpen(next)
@@ -35,9 +41,12 @@ export function TagPicker({id, value, tags, onChange}: TagPickerProps) {
     setOpen(false)
   }
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-    if (name !== '') pick(existing?.name ?? name)
+  const addTag = () => {
+    if (name !== '') pick(listed(name)?.name ?? name)
+  }
+
+  const onNewTagKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) addTag()
   }
 
   return (
@@ -63,57 +72,40 @@ export function TagPicker({id, value, tags, onChange}: TagPickerProps) {
         <DialogHeader>
           <DialogTitle>{t('tagPicker.title')}</DialogTitle>
         </DialogHeader>
-        <Input
-          aria-label={t('tagPicker.search')}
-          placeholder={t('tagPicker.search')}
-          className="rounded-lg"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={onKeyDown}
-          autoComplete="off"
-          enterKeyHint="done"
-        />
-        <ul className="-mx-1.5 flex max-h-[min(18rem,40dvh)] min-w-0 flex-col overflow-y-auto">
-          {name !== '' && !existing && (
-            <Option onPick={() => pick(name)}>
-              <Plus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="truncate">{t('tagPicker.create', {name})}</span>
-            </Option>
-          )}
-          {matching.map((tag) => {
-            const selected = sameName(tag.name, value)
-            return (
-              <Option key={tag.name} selected={selected} onPick={() => pick(tag.name)}>
-                <TagBadge name={tag.name} color={tag.color} />
-                {selected && <Check aria-hidden className="ml-auto size-4 shrink-0" />}
-              </Option>
-            )
-          })}
-          {name === '' && value !== '' && (
-            <Option onPick={() => pick('')}>
+        <Select
+          value={value === '' ? NO_TAG : (listed(value)?.name ?? value)}
+          onValueChange={(picked) => pick(picked === NO_TAG ? '' : picked)}
+        >
+          <SelectTrigger aria-label={t('tagPicker.title')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_TAG}>
               <span className="text-muted-foreground">{t('tagPicker.none')}</span>
-            </Option>
-          )}
-        </ul>
-        {tags.length === 0 && name === '' && (
-          <p className="text-[13px] text-muted-foreground">{t('tagPicker.empty')}</p>
-        )}
+            </SelectItem>
+            {options.map((option) => (
+              <SelectItem key={option} value={option}>
+                <TagBadge name={option} color={colorOf(option)} />
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="flex gap-2">
+          <Input
+            aria-label={t('tagPicker.newTag')}
+            placeholder={t('tagPicker.newTag')}
+            className="min-w-0 rounded-lg"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={onNewTagKeyDown}
+            autoComplete="off"
+            enterKeyHint="done"
+          />
+          <Button type="button" variant="outline" className="h-11" disabled={name === ''} onClick={addTag}>
+            {t('tagPicker.add')}
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function Option({selected, onPick, children}: {selected?: boolean; onPick: () => void; children: ReactNode}) {
-  return (
-    <li>
-      <button
-        type="button"
-        aria-pressed={selected}
-        className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent"
-        onClick={onPick}
-      >
-        {children}
-      </button>
-    </li>
   )
 }

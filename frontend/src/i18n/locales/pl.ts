@@ -169,10 +169,9 @@ const pl = {
   tagPicker: {
     placeholder: 'Wybierz lub dodaj tag',
     title: 'Wybierz tag',
-    search: 'Szukaj lub wpisz nowy tag',
-    create: 'Utwórz „{{name}}”',
+    newTag: 'Nazwa nowego tagu',
+    add: 'Dodaj',
     none: 'Bez tagu',
-    empty: 'Nie ma jeszcze tagów. Wpisz nazwę, aby utworzyć pierwszy.',
   },
   projectDeleteDialog: {
     trigger: 'Usuń wydatek {{title}}',

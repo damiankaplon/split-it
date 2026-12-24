@@ -171,10 +171,9 @@ const en: Translations = {
   tagPicker: {
     placeholder: 'Choose or add a tag',
     title: 'Choose a tag',
-    search: 'Search or type a new tag',
-    create: 'Create “{{name}}”',
+    newTag: 'New tag name',
+    add: 'Add',
     none: 'No tag',
-    empty: 'No tags yet. Type a name to create the first one.',
   },
   projectDeleteDialog: {
     trigger: 'Delete expense {{title}}',
