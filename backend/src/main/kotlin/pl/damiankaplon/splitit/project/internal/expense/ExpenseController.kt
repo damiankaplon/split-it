@@ -248,22 +248,7 @@ class ExpenseController(
         @AuthenticationPrincipal jwt: Jwt,
     ) {
         val userId = requireMember(projectId, jwt)
-        requireCreatorOrProjectOwner(userId, expenses.findByIdAndProjectIdOrThrow(expenseId, projectId))
-        expenseService.delete(projectId, expenseId)
-    }
-
-    private fun requireCreatorOrProjectOwner(
-        userId: UserId,
-        expense: Expense,
-    ) {
-        val isCreator = expense.createdBy == userId.value
-        val isProjectOwner = projects.findByIdOrThrow(expense.projectId).ownerId == userId.value
-        if (!isCreator && !isProjectOwner) {
-            throw ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "Only the creator of expense=${expense.id} or the project owner can delete it",
-            )
-        }
+        expenseService.delete(projectId, expenseId, userId)
     }
 
     /** Tags already used in the project, for the tag drop-down. */

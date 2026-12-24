@@ -2,6 +2,7 @@ package pl.damiankaplon.splitit.project.internal.expense
 
 import jakarta.persistence.EntityNotFoundException
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import pl.damiankaplon.splitit.kernel.ExpenseData
@@ -99,8 +100,10 @@ class ExpenseService(
     fun delete(
         projectId: UUID,
         expenseId: UUID,
+        deletedBy: UserId,
     ) {
         val expense = expenses.findByIdAndProjectIdOrThrow(expenseId, projectId)
+        requireCreatorOrProjectOwner(deletedBy, expense)
         expenses.delete(expense)
 
         events.publishEvent(
@@ -112,6 +115,17 @@ class ExpenseService(
                 splits = expense.splits.toEvent(),
             ),
         )
+    }
+
+    private fun requireCreatorOrProjectOwner(
+        user: UserId,
+        expense: Expense,
+    ) {
+        val isCreator = expense.createdBy == user.value
+        val isProjectOwner = projects.findByIdOrThrow(expense.projectId).ownerId == user.value
+        if (!isCreator && !isProjectOwner) {
+            throw AccessDeniedException("Only the creator of expense=${expense.id} or the project owner can delete it")
+        }
     }
 
     /**
