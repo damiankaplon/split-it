@@ -2,6 +2,7 @@ import {type ReactNode, useState} from 'react'
 import {keepPreviousData, useQuery} from '@tanstack/react-query'
 import {AlertCircle, ArrowLeft, ArrowRight, Info} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
+import {TagDot} from '@/components/TagDot'
 import {Temporal} from 'temporal-polyfill'
 import type {TagTotal} from '@/api/expenses'
 import type {Currency} from '@/api/projects'
@@ -168,16 +169,6 @@ export function TagTotalsCharts({
 
       {validRange && selectedTag !== null && renderTagExpenses?.({tag: selectedTag, from, to})}
     </div>
-  )
-}
-
-function TagDot({color}: {color: string | null | undefined}) {
-  return (
-    <span
-      aria-hidden
-      className="size-2 shrink-0 rounded-full"
-      style={{backgroundColor: color ?? 'var(--muted-foreground)'}}
-    />
   )
 }
 

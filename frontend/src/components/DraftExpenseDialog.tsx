@@ -1,6 +1,8 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
+import type {Tag} from '@/api/expenses'
+import {CurrencySelect} from '@/components/CurrencySelect'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -13,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
+import {TagPicker} from '@/components/TagPicker'
 import type {DraftExpense} from '@/lib/aiImport'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, toMinorUnits, zeroAmount} from '@/lib/money'
 import {type TagSuggester, useSuggestedTag} from '@/lib/tagSuggestion'
@@ -21,7 +24,7 @@ import {cn} from '@/lib/utils'
 interface DraftExpenseDialogProps {
   draft: DraftExpense
   currencies: string[]
-  tags: string[]
+  tags: Tag[]
   tagSuggester: TagSuggester
   trigger: ReactNode
   onSaved: (draft: DraftExpense) => void
@@ -29,7 +32,6 @@ interface DraftExpenseDialogProps {
 
 export function DraftExpenseDialog({draft, currencies, tags, tagSuggester, trigger, onSaved}: DraftExpenseDialogProps) {
   const {t, i18n} = useTranslation()
-  const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState<number | undefined>()
@@ -123,18 +125,12 @@ export function DraftExpenseDialog({draft, currencies, tags, tagSuggester, trigg
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="draft-currency">{t('personalExpenseDialog.currencyLabel')}</Label>
-                <select
+                <CurrencySelect
                   id="draft-currency"
-                  className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30"
                   value={currencyCode}
-                  onChange={(e) => setCurrencyCode(e.target.value)}
-                >
-                  {currencies.map((code) => (
-                    <option key={code} value={code}>
-                      {currencyNames.of(code)} ({code})
-                    </option>
-                  ))}
-                </select>
+                  currencies={currencies}
+                  onChange={setCurrencyCode}
+                />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="draft-date">{t('expenseDialog.dateLabel')}</Label>
@@ -154,20 +150,7 @@ export function DraftExpenseDialog({draft, currencies, tags, tagSuggester, trigg
                 {t('expenseDialog.tagLabel')}
                 <span className="font-normal text-muted-foreground">{t('expenseDialog.optional')}</span>
               </Label>
-              <Input
-                id="draft-tag"
-                list="draft-tag-options"
-                placeholder={t('expenseDialog.tagPlaceholder')}
-                className="h-11 rounded-lg"
-                value={tag}
-                onChange={(e) => setTypedTag(e.target.value)}
-                autoComplete="off"
-              />
-              <datalist id="draft-tag-options">
-                {tags.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
+              <TagPicker id="draft-tag" value={tag} tags={tags} onChange={setTypedTag} />
               <p className={cn('text-[13px] text-muted-foreground', !tagIsSuggested && 'invisible')}>
                 {t('expenseDialog.tagSuggested')}
               </p>

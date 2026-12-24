@@ -4,6 +4,7 @@ import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
 import {invalidateIncomes} from '@/api/invalidate'
 import {createIncome, type Income, type IncomeRequest, updateIncome} from '@/api/personal'
+import {CurrencySelect} from '@/components/CurrencySelect'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -17,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select'
 import {inputValueToInstant, instantToInputValue, nowInputValue} from '@/lib/instants'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, PROJECT_CURRENCIES, toMinorUnits, zeroAmount} from '@/lib/money'
 
@@ -30,12 +32,8 @@ interface IncomeDialogProps {
   onCreated?: (income: Income) => void
 }
 
-const SELECT_CLASS =
-  'h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30'
-
 export function IncomeDialog({defaultCurrency, income, trigger, onCreated}: IncomeDialogProps) {
   const {t, i18n} = useTranslation()
-  const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState<number | undefined>()
@@ -135,18 +133,12 @@ export function IncomeDialog({defaultCurrency, income, trigger, onCreated}: Inco
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="income-currency">{t('incomeDialog.currencyLabel')}</Label>
-                <select
+                <CurrencySelect
                   id="income-currency"
-                  className={SELECT_CLASS}
                   value={currencyCode}
-                  onChange={(e) => setCurrencyCode(e.target.value)}
-                >
-                  {currencyOptions.map((code) => (
-                    <option key={code} value={code}>
-                      {currencyNames.of(code)} ({code})
-                    </option>
-                  ))}
-                </select>
+                  currencies={currencyOptions}
+                  onChange={setCurrencyCode}
+                />
               </div>
             </div>
 
@@ -164,15 +156,18 @@ export function IncomeDialog({defaultCurrency, income, trigger, onCreated}: Inco
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="income-type">{t('incomeDialog.typeLabel')}</Label>
-              <select
-                id="income-type"
-                className={SELECT_CLASS}
+              <Select
                 value={delimiting ? 'delimiting' : 'other'}
-                onChange={(e) => setDelimiting(e.target.value === 'delimiting')}
+                onValueChange={(type) => setDelimiting(type === 'delimiting')}
               >
-                <option value="delimiting">{t('incomeDialog.delimiting')}</option>
-                <option value="other">{t('incomeDialog.nonDelimiting')}</option>
-              </select>
+                <SelectTrigger id="income-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="delimiting">{t('incomeDialog.delimiting')}</SelectItem>
+                  <SelectItem value="other">{t('incomeDialog.nonDelimiting')}</SelectItem>
+                </SelectContent>
+              </Select>
               <p className="text-[13px] text-muted-foreground">{t('incomeDialog.typeHint')}</p>
             </div>
 

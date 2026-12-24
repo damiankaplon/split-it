@@ -19,16 +19,12 @@ import {
   tagOf,
 } from '@/lib/aiImport'
 import {currencyOf, formatAmount, toMinorUnits} from '@/lib/money'
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select'
+import type {Tag} from '@/api/expenses'
 import type {TagSuggester} from '@/lib/tagSuggestion'
-import {cn} from '@/lib/utils'
 
 const DEFAULT_PERSONAL_CURRENCY = 'PLN'
 const MAX_SUGGESTED_TITLES = 100
-
-interface Tag {
-  name: string
-  color: string | null
-}
 
 const toDraft = (
   recognized: RecognizedExpense,
@@ -291,7 +287,7 @@ function DraftRow({
         <DraftExpenseDialog
           draft={draft}
           currencies={currencies}
-          tags={tags.map(({name}) => name)}
+          tags={tags}
           tagSuggester={tagSuggester}
           onSaved={onChange}
           trigger={
@@ -318,30 +314,36 @@ function DraftRow({
         </Button>
       </div>
       <div className="flex justify-end">
-        <select
-          aria-label={t('aiImport.destination', {title})}
-          className={cn(
-            'h-8 w-fit max-w-full rounded-md border border-input bg-transparent px-2 text-[13px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 dark:bg-input/30',
-            !accepted && 'border-destructive',
-          )}
+        <Select
           value={destinationKey(draft.destination)}
           disabled={disabled}
-          onChange={(e) =>
+          onValueChange={(key) =>
             onDestinationChange(
-              destinations.find((destination) => destinationKey(destination) === e.target.value) ?? draft.destination,
+              destinations.find((destination) => destinationKey(destination) === key) ?? draft.destination,
             )
           }
         >
-          {destinations.map((destination) => (
-            <option
-              key={destinationKey(destination)}
-              value={destinationKey(destination)}
-              disabled={!acceptsCurrency(destination, draft.currency)}
-            >
-              {destination.kind === 'personal' ? t('aiImport.personalDestination') : destination.project.name}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger
+            aria-label={t('aiImport.destination', {title})}
+            aria-invalid={!accepted}
+            className="h-8 w-fit max-w-full rounded-md px-2 text-[13px] md:text-[13px]"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {destinations.map((destination) => (
+              <SelectItem
+                key={destinationKey(destination)}
+                value={destinationKey(destination)}
+                disabled={!acceptsCurrency(destination, draft.currency)}
+              >
+                <span className="truncate">
+                  {destination.kind === 'personal' ? t('aiImport.personalDestination') : destination.project.name}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
     </li>
   )

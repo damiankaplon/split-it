@@ -1,5 +1,5 @@
 import {keepPreviousData, skipToken, useQuery} from '@tanstack/react-query'
-import {type SuggestedTag, suggestTags, type TagSuggestion} from '@/api/expenses'
+import {type Tag, suggestTags, type TagSuggestion} from '@/api/expenses'
 import {suggestPersonalTags} from '@/api/personal'
 import {type QueryKeyPrefix, queryKeys} from '@/api/queryKeys'
 import {useDebouncedValue} from '@/lib/useDebouncedValue'
@@ -24,7 +24,7 @@ export const PERSONAL_TAG_SUGGESTER: TagSuggester = {
 const MIN_TITLE_LENGTH = 3
 const TYPING_PAUSE_MS = 300
 
-export function useSuggestedTag(title: string, suggester: TagSuggester | null): SuggestedTag | null {
+export function useSuggestedTag(title: string, suggester: TagSuggester | null): Tag | null {
   const typed = title.trim()
   const asked = useDebouncedValue(typed, TYPING_PAUSE_MS)
   const {data: answer} = useQuery({

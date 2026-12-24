@@ -2,6 +2,7 @@ import {type FormEvent, type ReactNode, useState} from 'react'
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
+import type {Tag} from '@/api/expenses'
 import {invalidatePersonalExpenses} from '@/api/invalidate'
 import {
   createPersonalExpense,
@@ -9,6 +10,7 @@ import {
   type PersonalExpenseRequest,
   updatePersonalExpense,
 } from '@/api/personal'
+import {CurrencySelect} from '@/components/CurrencySelect'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -22,6 +24,7 @@ import {
 } from '@/components/ui/dialog'
 import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
+import {TagPicker} from '@/components/TagPicker'
 import {inputValueToInstant, instantToInputValue, nowInputValue} from '@/lib/instants'
 import {currencyOf, decimalSeparator, fitsInMinorUnits, PROJECT_CURRENCIES, toMinorUnits, zeroAmount} from '@/lib/money'
 import {PERSONAL_TAG_SUGGESTER, useSuggestedTag} from '@/lib/tagSuggestion'
@@ -31,7 +34,7 @@ interface PersonalExpenseDialogProps {
   /** Currency preselected for a new expense. */
   defaultCurrency: string
   /** The user's existing tags, offered as suggestions; any new name creates a tag. */
-  tags: string[]
+  tags: Tag[]
   /** The expense to edit; without it the dialog creates a new one. */
   expense?: PersonalExpense
   /** Element that opens the dialog. */
@@ -48,7 +51,6 @@ export function PersonalExpenseDialog({
 }: PersonalExpenseDialogProps) {
   const {t, i18n} = useTranslation()
   const queryClient = useQueryClient()
-  const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState<number | undefined>()
@@ -158,18 +160,12 @@ export function PersonalExpenseDialog({
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="personal-expense-currency">{t('personalExpenseDialog.currencyLabel')}</Label>
-                <select
+                <CurrencySelect
                   id="personal-expense-currency"
-                  className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30"
                   value={currencyCode}
-                  onChange={(e) => setCurrencyCode(e.target.value)}
-                >
-                  {currencyOptions.map((code) => (
-                    <option key={code} value={code}>
-                      {currencyNames.of(code)} ({code})
-                    </option>
-                  ))}
-                </select>
+                  currencies={currencyOptions}
+                  onChange={setCurrencyCode}
+                />
               </div>
             </div>
 
@@ -190,20 +186,7 @@ export function PersonalExpenseDialog({
                 {t('personalExpenseDialog.tagLabel')}
                 <span className="font-normal text-muted-foreground">{t('personalExpenseDialog.optional')}</span>
               </Label>
-              <Input
-                id="personal-expense-tag"
-                list="personal-expense-tag-options"
-                placeholder={t('personalExpenseDialog.tagPlaceholder')}
-                className="h-11 rounded-lg"
-                value={tag}
-                onChange={(e) => setTypedTag(e.target.value)}
-                autoComplete="off"
-              />
-              <datalist id="personal-expense-tag-options">
-                {tags.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
+              <TagPicker id="personal-expense-tag" value={tag} tags={tags} onChange={setTypedTag} />
               {!editing && (
                 <p className={cn('text-[13px] text-muted-foreground', !tagIsSuggested && 'invisible')}>
                   {t('personalExpenseDialog.tagSuggested')}

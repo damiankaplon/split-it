@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import pl.damiankaplon.splitit.kernel.Tag
 import pl.damiankaplon.splitit.kernel.UserId
 import pl.damiankaplon.splitit.project.internal.ProjectRepository
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseSpecifications.createdBy
@@ -260,9 +261,9 @@ class ExpenseController(
     fun listTags(
         @PathVariable projectId: UUID,
         @AuthenticationPrincipal jwt: Jwt,
-    ): List<String> {
+    ): List<Tag> {
         requireMember(projectId, jwt)
-        return tags.findByIdProjectIdOrderByIdNameAsc(projectId).map(ExpenseTag::name)
+        return tags.findByIdProjectIdOrderByIdNameAsc(projectId).map { Tag(it.name, it.color) }
     }
 
     data class TagSuggestionsRequest(

@@ -2,7 +2,7 @@ import {type FormEvent, type ReactNode, useState} from 'react'
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
-import {createExpense, type Expense, type ExpenseRequest, updateExpense} from '@/api/expenses'
+import {createExpense, type Expense, type ExpenseRequest, type Tag, updateExpense} from '@/api/expenses'
 import {invalidateProjectExpenses} from '@/api/invalidate'
 import type {Currency} from '@/api/projects'
 import {Button} from '@/components/ui/button'
@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import {Input} from '@/components/ui/input'
 import {Label} from '@/components/ui/label'
+import {TagPicker} from '@/components/TagPicker'
 import {inputValueToInstant, instantToInputValue, nowInputValue} from '@/lib/instants'
 import {decimalSeparator, fitsInMinorUnits, toMinorUnits, zeroAmount} from '@/lib/money'
 import {projectTagSuggester, useSuggestedTag} from '@/lib/tagSuggestion'
@@ -27,7 +28,7 @@ interface ExpenseDialogProps {
   projectId: string
   currency: Currency
   /** Existing project tags, offered as suggestions; any new name creates a tag. */
-  tags: string[]
+  tags: Tag[]
   /** The expense to edit; without it the dialog creates a new one. */
   expense?: Expense
   /** Element that opens the dialog. */
@@ -142,20 +143,7 @@ export function ExpenseDialog({projectId, currency, tags, expense, trigger}: Exp
                 {t('expenseDialog.tagLabel')}
                 <span className="font-normal text-muted-foreground">{t('expenseDialog.optional')}</span>
               </Label>
-              <Input
-                id="expense-tag"
-                list="expense-tag-options"
-                placeholder={t('expenseDialog.tagPlaceholder')}
-                className="h-11 rounded-lg"
-                value={tag}
-                onChange={(e) => setTypedTag(e.target.value)}
-                autoComplete="off"
-              />
-              <datalist id="expense-tag-options">
-                {tags.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
+              <TagPicker id="expense-tag" value={tag} tags={tags} onChange={setTypedTag} />
               {!editing && (
                 <p className={cn('text-[13px] text-muted-foreground', !tagIsSuggested && 'invisible')}>
                   {t('expenseDialog.tagSuggested')}

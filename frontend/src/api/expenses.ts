@@ -92,17 +92,17 @@ export const getTotalsByTag = (projectId: string, from: string, to: string) =>
 export const mergeTags = (projectId: string, from: string, to: string) =>
   apiFetch<void>(`/projects/${projectId}/tags/merge`, {method: 'POST', body: JSON.stringify({from, to})})
 
-/** Tags already used in the project, sorted by name. */
-export const listTags = (projectId: string) => apiFetch<string[]>(`/projects/${projectId}/tags`)
-
-export interface SuggestedTag {
+export interface Tag {
   name: string
   color: string
 }
 
+/** Tags already used in the project, sorted by name. */
+export const listTags = (projectId: string) => apiFetch<Tag[]>(`/projects/${projectId}/tags`)
+
 export interface TagSuggestion {
   title: string
-  tag: SuggestedTag | null
+  tag: Tag | null
 }
 
 export const suggestTags = (projectId: string, titles: string[]) =>

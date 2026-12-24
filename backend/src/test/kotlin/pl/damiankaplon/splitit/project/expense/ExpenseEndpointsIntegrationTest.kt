@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import pl.damiankaplon.splitit.RollbackIntegrationTest
 import pl.damiankaplon.splitit.jsonBody
+import pl.damiankaplon.splitit.kernel.Tag
 import pl.damiankaplon.splitit.project.internal.Project
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpensePage
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpensePagePosition
@@ -363,13 +364,15 @@ class ExpenseEndpointsIntegrationTest
                 mockMvc
                     .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
                     .andExpect { status { isOk() } }
-                    .strictResponseBody<List<String>>()
+                    .strictResponseBody<List<Tag>>()
             val listed =
                 mockMvc
                     .get("/projects/${project.id}/expenses") { with(asUser("alice-id")) }
                     .strictResponseBody<ExpensePage>()
 
-            assertThat(tags).containsExactly("Bars", "Food")
+            assertThat(tags.map { it.name }).containsExactly("Bars", "Food")
+            assertThat(tags.single { it.name == "Food" }.color)
+                .isEqualTo(listed.items.single { it.title == "B" }.tagColor)
             assertThat(listed.items.single { it.title == "B" }.tag).isEqualTo("Food")
         }
 
@@ -393,10 +396,10 @@ class ExpenseEndpointsIntegrationTest
             val tags =
                 mockMvc
                     .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
-                    .strictResponseBody<List<String>>()
+                    .strictResponseBody<List<Tag>>()
 
             assertThat(listed.items.associate { it.title to it.tag }).isEqualTo(mapOf("A" to "Bars", "B" to "Bars", "C" to "Other"))
-            assertThat(tags).containsExactly("Bars", "Other")
+            assertThat(tags.map { it.name }).containsExactly("Bars", "Other")
         }
 
         @Test
@@ -413,7 +416,7 @@ class ExpenseEndpointsIntegrationTest
             val tags =
                 mockMvc
                     .get("/projects/${project.id}/tags") { with(asUser("alice-id")) }
-                    .strictResponseBody<List<String>>()
+                    .strictResponseBody<List<Tag>>()
 
             assertThat(tags).hasSize(1)
         }
@@ -444,7 +447,7 @@ class ExpenseEndpointsIntegrationTest
             val tags =
                 mockMvc
                     .get("/projects/${paris.id}/tags") { with(asUser("alice-id")) }
-                    .strictResponseBody<List<String>>()
+                    .strictResponseBody<List<Tag>>()
 
             assertThat(tags).isEmpty()
         }
@@ -472,8 +475,8 @@ class ExpenseEndpointsIntegrationTest
             val tags =
                 mockMvc
                     .get("/projects/${project.id}/tags") { with(asUser("bob-id")) }
-                    .strictResponseBody<List<String>>()
-            assertThat(tags).containsExactly("Food")
+                    .strictResponseBody<List<Tag>>()
+            assertThat(tags.map { it.name }).containsExactly("Food")
         }
 
         @Test
