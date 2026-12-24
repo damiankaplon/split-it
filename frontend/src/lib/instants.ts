@@ -39,6 +39,11 @@ export const dayRangeParams = (from: string, to: string) =>
 export const instantMonthKey = (instant: string) =>
   Temporal.Instant.from(instant).toZonedDateTimeISO(zone()).toPlainDate().toPlainYearMonth().toString()
 
+const instantDay = (instant: string) => Temporal.Instant.from(instant).toZonedDateTimeISO(zone()).toPlainDate()
+
+/** Whether two instants fall on the same calendar day in the user's zone. */
+export const isSameDay = (first: string, second: string) => instantDay(first).equals(instantDay(second))
+
 /** A month such as "October 2026", from an instant. */
 export const formatInstantMonth = (instant: string, locale: string) =>
   Temporal.Instant.from(instant).toZonedDateTimeISO(zone()).toLocaleString(locale, {month: 'long', year: 'numeric'})

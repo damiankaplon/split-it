@@ -143,6 +143,10 @@ const pl = {
     loadEarlier: 'Pokaż wcześniejsze wydatki',
     addedBy: 'Dodał(a) {{name}}',
     addedByYou: 'Dodane przez Ciebie',
+    sort: 'Sortowanie wydatków',
+    sortByCreatedAt: 'Najpierw ostatnio dodane',
+    sortByDate: 'Najpierw z najnowszą datą',
+    addedOn: 'Dodano {{date}}',
     formerMember: 'Były uczestnik',
   },
   expenseDialog: {

@@ -145,6 +145,10 @@ const en: Translations = {
     loadEarlier: 'Show earlier expenses',
     addedBy: 'Added by {{name}}',
     addedByYou: 'Added by you',
+    sort: 'Sort expenses',
+    sortByCreatedAt: 'Recently added first',
+    sortByDate: 'Latest expense date first',
+    addedOn: 'Added on {{date}}',
     formerMember: 'Former member',
   },
   expenseDialog: {

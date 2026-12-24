@@ -19,6 +19,7 @@ import {invalidateProjectExpenses} from '@/api/invalidate'
 import {type ExpenseFilters, queryKeys} from '@/api/queryKeys'
 import {
   type Expense,
+  type ExpenseSort,
   getExpensesTotal,
   getTotalsByTag,
   listExpenses,
@@ -33,6 +34,7 @@ import {DeleteProjectExpenseDialog} from '@/components/DeleteProjectExpenseDialo
 import {MembersSection} from '@/components/MembersSection'
 import {SettlingHistorySection} from '@/components/SettlingHistorySection'
 import {ExpenseDialog} from '@/components/ExpenseDialog'
+import {ExpenseSortMenu} from '@/components/ExpenseSortMenu'
 import {InfiniteScrollTrigger} from '@/components/InfiniteScrollTrigger'
 import {InviteDialog} from '@/components/InviteDialog'
 import {MonthGroupedList} from '@/components/MonthGroupedList'
@@ -47,7 +49,7 @@ import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs'
 import {initials} from '@/lib/initials'
 import {type DateRange, dateRangeQuery, EMPTY_DATE_RANGE, isDateRangeSet} from '@/lib/dateRange'
 import {useDebouncedValue} from '@/lib/useDebouncedValue'
-import {formatInstant} from '@/lib/instants'
+import {formatInstant, isSameDay} from '@/lib/instants'
 import {formatAmount, formatAmountWithoutCurrency} from '@/lib/money'
 import {cn} from '@/lib/utils'
 
@@ -66,15 +68,15 @@ const expenseFilterQuery = (filters: ExpenseFilters) => ({
 })
 
 /** Null when the expense no longer exists in the project. */
-const findLinkedExpensePage = (projectId: string, expenseId: string) =>
-  locateExpensePage(projectId, expenseId, PAGE_SIZE).catch((e: unknown) => {
+const findLinkedExpensePage = (projectId: string, expenseId: string, sort: ExpenseSort) =>
+  locateExpensePage(projectId, expenseId, PAGE_SIZE, sort).catch((e: unknown) => {
     if (e instanceof ApiError && e.status === 404) return null
     throw e
   })
 
 /**
  * Page the feed starts at. A link to an expense opens the page holding it: first it is located, then that page
- * loads and the expense is highlighted. Changing the filters starts again from the top.
+ * loads and the expense is highlighted. Changing the filters or the sort starts again from the top.
  */
 type FeedStart =
   | {stage: 'locatingLinked'; expenseId: string}
@@ -169,6 +171,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
   const [creator, setCreator] = useState<string | null>(null)
   const [dates, setDates] = useState<DateRange>(EMPTY_DATE_RANGE)
   const filters: ExpenseFilters = {title, tag, creator, dates}
+  const [sort, setSort] = useState<ExpenseSort>('CREATED_AT')
   const filtered = title !== '' || tag !== null || creator !== null || isDateRangeSet(dates)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -176,7 +179,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
     const linkedExpenseId = searchParams.get(LINKED_EXPENSE_PARAM)
     return linkedExpenseId ? {stage: 'locatingLinked', expenseId: linkedExpenseId} : TOP
   })
-  const [startFilters, setStartFilters] = useState(filters)
+  const [startListing, setStartListing] = useState({filters, sort})
   const tab = tabOf(searchParams)
 
   const total = useQuery({
@@ -186,26 +189,30 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
   })
 
   const linkedExpense = useQuery({
-    queryKey: queryKeys.project.locate(project.id, start.stage === 'locatingLinked' ? start.expenseId : null),
-    queryFn: start.stage === 'locatingLinked' ? () => findLinkedExpensePage(project.id, start.expenseId) : skipToken,
+    queryKey: queryKeys.project.locate(project.id, start.stage === 'locatingLinked' ? start.expenseId : null, sort),
+    queryFn:
+      start.stage === 'locatingLinked' ? () => findLinkedExpensePage(project.id, start.expenseId, sort) : skipToken,
   })
 
   const startPage = start.stage === 'locatingLinked' ? null : start.page
   const expenses = useInfiniteQuery({
-    queryKey: queryKeys.project.expenses(project.id, filters, startPage),
+    queryKey: queryKeys.project.expenses(project.id, filters, sort, startPage),
     queryFn:
       startPage === null
         ? skipToken
-        : ({pageParam}) => listExpenses(project.id, {page: pageParam, size: PAGE_SIZE, ...expenseFilterQuery(filters)}),
+        : ({pageParam}) =>
+            listExpenses(project.id, {page: pageParam, size: PAGE_SIZE, sort, ...expenseFilterQuery(filters)}).then(
+              (page) => ({...page, sort}),
+            ),
     initialPageParam: startPage ?? 0,
     getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
     getPreviousPageParam: (first) => (first.page > 0 ? first.page - 1 : undefined),
-    // The previous filters' results stay until the new ones arrive
+    // The previous filters' and sort's results stay until the new ones arrive
     placeholderData: keepPreviousData,
   })
 
-  if (hashKey([filters]) !== hashKey([startFilters])) {
-    setStartFilters(filters)
+  if (hashKey([filters, sort]) !== hashKey([startListing.filters, startListing.sort])) {
+    setStartListing({filters, sort})
     setStart(TOP)
   }
   if (start.stage === 'locatingLinked' && linkedExpense.isSuccess && linkedExpense.isFetchedAfterMount) {
@@ -238,6 +245,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
   }, [highlightedId])
 
   const items = expenses.data?.pages.flatMap((page) => page.items) ?? []
+  const shownSort = expenses.data?.pages[0]?.sort ?? sort
   const expenseCount = expenses.isSuccess ? expenses.data.pages.at(-1)?.totalElements : undefined
   const listFailed = linkedExpense.isError || expenses.isError
 
@@ -338,7 +346,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                 tag={selected}
                 from={from}
                 to={to}
-                load={(query) => listExpenses(project.id, query)}
+                load={(query) => listExpenses(project.id, {...query, sort: 'DATE'})}
                 renderItem={(expense) => (
                   <ExpenseRow
                     key={expense.id}
@@ -461,9 +469,13 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                 </Button>
               )}
               <Card className="gap-0 py-0">
+                <div className="flex px-2 pt-2">
+                  <ExpenseSortMenu value={sort} onChange={setSort} />
+                </div>
                 <MonthGroupedList
                   items={items}
                   locale={i18n.language}
+                  dateOf={(expense) => (shownSort === 'CREATED_AT' ? expense.createdAt : expense.date)}
                   renderItem={(expense) => (
                     <ExpenseRow
                       key={expense.id}
@@ -557,10 +569,10 @@ function ExpenseRow({
   const [expanded, setExpanded] = useState(false)
   const sharesId = `${expenseElementId(expense.id)}-shares`
   // The backend sends an exact instant, shown in the user's zone
-  const date = formatInstant(expense.date, locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  const dateTimeFormat = {dateStyle: 'medium', timeStyle: 'short'} as const
+  const date = formatInstant(expense.date, locale, dateTimeFormat)
+  const addedAt = formatInstant(expense.createdAt, locale, dateTimeFormat)
+  const addedOnAnotherDay = !isSameDay(expense.createdAt, expense.date)
   return (
     <li
       id={expenseElementId(expense.id)}
@@ -602,8 +614,9 @@ function ExpenseRow({
           </span>
           {/* Seen only as the avatar's initials */}
           <span className="sr-only">{isMine ? t('project.addedByYou') : t('project.addedBy', {name: author})}</span>
-          <span className="col-span-3 col-start-2 row-span-2 row-start-2 truncate text-[13px] text-muted-foreground">
-            {date}
+          <span className="col-span-3 col-start-2 row-span-2 row-start-2 flex min-w-0 flex-col text-[13px] text-muted-foreground">
+            <span className="truncate">{date}</span>
+            {addedOnAnotherDay && <span>{t('project.addedOn', {date: addedAt})}</span>}
           </span>
           {/* Spans to the row's end, so a long tag gets the width the amount column leaves empty */}
           {expense.tag && (

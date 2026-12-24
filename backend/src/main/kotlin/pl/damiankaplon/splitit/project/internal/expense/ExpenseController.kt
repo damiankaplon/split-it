@@ -60,6 +60,7 @@ class ExpenseController(
         val tag: String?,
         val tagColor: String?,
         val createdBy: String,
+        val createdAt: Instant,
         val shares: List<Share>,
     ) {
         data class Share(
@@ -95,6 +96,7 @@ class ExpenseController(
         @PathVariable projectId: UUID,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "$DEFAULT_PAGE_SIZE") size: Int,
+        @RequestParam(defaultValue = "CREATED_AT") sort: ExpenseOrder,
         @RequestParam(required = false) tag: String?,
         @RequestParam(required = false) title: String?,
         @RequestParam(required = false) createdBy: String?,
@@ -106,7 +108,7 @@ class ExpenseController(
         if (page < 0) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "page must not be negative")
         requireValidPageSize(size)
         val spec = filterSpec(projectId, tag, title, createdBy, from, to)
-        val pageRequest = PageRequest.of(page, size, ExpenseSpecifications.NEWEST_FIRST)
+        val pageRequest = PageRequest.of(page, size, ExpenseSpecifications.newestFirst(sort))
         val result = expenses.findAll(spec, pageRequest)
         val tagColors = tagColors(projectId)
         return ExpensePage(
@@ -125,7 +127,7 @@ class ExpenseController(
 
     /**
      * The page of the unfiltered [list] holding the expense, for the given
-     * page [size].
+     * page [size] and [sort].
      */
     @GetMapping("/expenses/page")
     @Transactional(readOnly = true)
@@ -133,6 +135,7 @@ class ExpenseController(
         @PathVariable projectId: UUID,
         @RequestParam expenseId: UUID,
         @RequestParam(defaultValue = "$DEFAULT_PAGE_SIZE") size: Int,
+        @RequestParam(defaultValue = "CREATED_AT") sort: ExpenseOrder,
         @AuthenticationPrincipal jwt: Jwt,
     ): ExpensePagePosition {
         requireMember(projectId, jwt)
@@ -140,7 +143,7 @@ class ExpenseController(
         val expense = expenses.findByIdAndProjectIdOrThrow(expenseId, projectId)
         val listedBefore =
             expenses.count(
-                inProject(projectId).and(listedBefore(expense)),
+                inProject(projectId).and(listedBefore(expense, sort)),
             )
         return ExpensePagePosition((listedBefore / size).toInt())
     }
@@ -340,6 +343,7 @@ class ExpenseController(
         tagName,
         tagColor,
         createdBy,
+        createdAt,
         splits.map { ExpenseResponse.Share(it.userId.value, it.amount) },
     )
 

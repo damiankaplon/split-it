@@ -6,17 +6,22 @@ import jakarta.persistence.ElementCollection
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Embedded
 import jakarta.persistence.Entity
+import jakarta.persistence.EntityListeners
 import jakarta.persistence.FetchType
 import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
 import jakarta.persistence.Version
+import org.springframework.data.annotation.CreatedDate
+import org.springframework.data.jpa.domain.support.AuditingEntityListener
 import pl.damiankaplon.splitit.kernel.ExpenseData
 import pl.damiankaplon.splitit.kernel.UserId
+import java.time.Instant
 import java.util.UUID
 
 @Entity
 @Table(name = "expense")
+@EntityListeners(AuditingEntityListener::class)
 class Expense(
     @Column(name = "project_id", nullable = false)
     val projectId: UUID,
@@ -88,6 +93,11 @@ class Expense(
 
     @Id
     val id: UUID = UUID.randomUUID()
+
+    @CreatedDate
+    @Column(name = "created_at", nullable = false, updatable = false)
+    lateinit var createdAt: Instant
+        protected set
 
     @Version
     @Column(nullable = false)
