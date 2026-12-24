@@ -34,6 +34,7 @@ import {DeleteProjectExpenseDialog} from '@/components/DeleteProjectExpenseDialo
 import {MembersSection} from '@/components/MembersSection'
 import {SettlingHistorySection} from '@/components/SettlingHistorySection'
 import {ExpenseDialog} from '@/components/ExpenseDialog'
+import {ExpenseSortMenu} from '@/components/ExpenseSortMenu'
 import {InfiniteScrollTrigger} from '@/components/InfiniteScrollTrigger'
 import {InviteDialog} from '@/components/InviteDialog'
 import {MonthGroupedList} from '@/components/MonthGroupedList'
@@ -56,8 +57,6 @@ const PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 300
 const HIGHLIGHT_MS = 2500
 const LINKED_EXPENSE_PARAM = 'expense'
-const SELECT_CLASS =
-  'h-11 max-w-sm rounded-lg border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm'
 
 const expenseElementId = (expenseId: string) => `expense-${expenseId}`
 
@@ -393,21 +392,12 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                 {filtersOpen ? <ChevronUp /> : <SlidersHorizontal />}
               </Button>
             </div>
-            <select
-              aria-label={t('project.sort')}
-              className={SELECT_CLASS}
-              value={sort}
-              onChange={(e) => setSort(e.target.value as ExpenseSort)}
-            >
-              <option value="CREATED_AT">{t('project.sortByCreatedAt')}</option>
-              <option value="DATE">{t('project.sortByDate')}</option>
-            </select>
             {filtersOpen && (
               <>
                 {tags.length > 0 && (
                   <select
                     aria-label={t('project.filterByTag')}
-                    className={SELECT_CLASS}
+                    className="h-11 max-w-sm rounded-lg border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm"
                     value={tag ?? ''}
                     onChange={(e) => setTag(e.target.value === '' ? null : e.target.value)}
                   >
@@ -422,7 +412,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                 {members.length > 1 && (
                   <select
                     aria-label={t('project.filterByCreator')}
-                    className={SELECT_CLASS}
+                    className="h-11 max-w-sm rounded-lg border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm"
                     value={creator ?? ''}
                     onChange={(e) => setCreator(e.target.value === '' ? null : e.target.value)}
                   >
@@ -479,6 +469,9 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                 </Button>
               )}
               <Card className="gap-0 py-0">
+                <div className="flex px-2 pt-2">
+                  <ExpenseSortMenu value={sort} onChange={setSort} />
+                </div>
                 <MonthGroupedList
                   items={items}
                   locale={i18n.language}
