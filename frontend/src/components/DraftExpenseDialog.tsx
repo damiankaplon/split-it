@@ -1,6 +1,7 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
+import {CurrencySelect} from '@/components/CurrencySelect'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -29,7 +30,6 @@ interface DraftExpenseDialogProps {
 
 export function DraftExpenseDialog({draft, currencies, tags, tagSuggester, trigger, onSaved}: DraftExpenseDialogProps) {
   const {t, i18n} = useTranslation()
-  const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState<number | undefined>()
@@ -123,18 +123,12 @@ export function DraftExpenseDialog({draft, currencies, tags, tagSuggester, trigg
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="draft-currency">{t('personalExpenseDialog.currencyLabel')}</Label>
-                <select
+                <CurrencySelect
                   id="draft-currency"
-                  className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30"
                   value={currencyCode}
-                  onChange={(e) => setCurrencyCode(e.target.value)}
-                >
-                  {currencies.map((code) => (
-                    <option key={code} value={code}>
-                      {currencyNames.of(code)} ({code})
-                    </option>
-                  ))}
-                </select>
+                  currencies={currencies}
+                  onChange={setCurrencyCode}
+                />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="draft-date">{t('expenseDialog.dateLabel')}</Label>

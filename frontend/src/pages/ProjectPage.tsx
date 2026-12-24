@@ -45,6 +45,7 @@ import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert'
 import {Button} from '@/components/ui/button'
 import {Card} from '@/components/ui/card'
 import {Input} from '@/components/ui/input'
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select'
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs'
 import {initials} from '@/lib/initials'
 import {type DateRange, dateRangeQuery, EMPTY_DATE_RANGE, isDateRangeSet} from '@/lib/dateRange'
@@ -88,6 +89,7 @@ const TOP: FeedStart = {stage: 'loaded', page: 0}
 const TABS = ['feed', 'charts', 'members'] as const
 type Tab = (typeof TABS)[number]
 const DEFAULT_TAB: Tab = 'feed'
+const ALL_CREATORS = 'all'
 
 const tabOf = (searchParams: URLSearchParams): Tab => TABS.find((tab) => tab === searchParams.get('tab')) ?? DEFAULT_TAB
 
@@ -410,19 +412,22 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                   </select>
                 )}
                 {members.length > 1 && (
-                  <select
-                    aria-label={t('project.filterByCreator')}
-                    className="h-11 max-w-sm rounded-lg border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm"
-                    value={creator ?? ''}
-                    onChange={(e) => setCreator(e.target.value === '' ? null : e.target.value)}
+                  <Select
+                    value={creator ?? ALL_CREATORS}
+                    onValueChange={(id) => setCreator(id === ALL_CREATORS ? null : id)}
                   >
-                    <option value="">{t('project.allCreators')}</option>
-                    {members.map((m) => (
-                      <option key={m.memberId} value={m.memberId}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger aria-label={t('project.filterByCreator')} className="max-w-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={ALL_CREATORS}>{t('project.allCreators')}</SelectItem>
+                      {members.map((m) => (
+                        <SelectItem key={m.memberId} value={m.memberId}>
+                          <span className="truncate">{m.name}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
                 <DateRangeFilter value={dates} onChange={setDates} />
               </>

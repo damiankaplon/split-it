@@ -9,6 +9,7 @@ import {
   type PersonalExpenseRequest,
   updatePersonalExpense,
 } from '@/api/personal'
+import {CurrencySelect} from '@/components/CurrencySelect'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -48,7 +49,6 @@ export function PersonalExpenseDialog({
 }: PersonalExpenseDialogProps) {
   const {t, i18n} = useTranslation()
   const queryClient = useQueryClient()
-  const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState<number | undefined>()
@@ -158,18 +158,12 @@ export function PersonalExpenseDialog({
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="personal-expense-currency">{t('personalExpenseDialog.currencyLabel')}</Label>
-                <select
+                <CurrencySelect
                   id="personal-expense-currency"
-                  className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30"
                   value={currencyCode}
-                  onChange={(e) => setCurrencyCode(e.target.value)}
-                >
-                  {currencyOptions.map((code) => (
-                    <option key={code} value={code}>
-                      {currencyNames.of(code)} ({code})
-                    </option>
-                  ))}
-                </select>
+                  currencies={currencyOptions}
+                  onChange={setCurrencyCode}
+                />
               </div>
             </div>
 

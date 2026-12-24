@@ -4,6 +4,7 @@ import {Plus} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {createProject} from '@/api/projects'
 import {queryKeys} from '@/api/queryKeys'
+import {CurrencySelect} from '@/components/CurrencySelect'
 import {Button} from '@/components/ui/button'
 import {
   Dialog,
@@ -22,9 +23,8 @@ import {PROJECT_CURRENCIES} from '@/lib/money'
 const DEFAULT_CURRENCY = 'PLN'
 
 export function NewProjectDialog() {
-  const {t, i18n} = useTranslation()
+  const {t} = useTranslation()
   const queryClient = useQueryClient()
-  const currencyNames = new Intl.DisplayNames(i18n.language, {type: 'currency'})
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY)
@@ -80,18 +80,12 @@ export function NewProjectDialog() {
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="new-project-currency">{t('newProject.currencyLabel')}</Label>
-            <select
+            <CurrencySelect
               id="new-project-currency"
-              className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm dark:bg-input/30"
               value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-            >
-              {PROJECT_CURRENCIES.map((code) => (
-                <option key={code} value={code}>
-                  {currencyNames.of(code)} ({code})
-                </option>
-              ))}
-            </select>
+              currencies={PROJECT_CURRENCIES}
+              onChange={setCurrency}
+            />
             <p className="text-[13px] text-muted-foreground">{t('newProject.currencyHint')}</p>
             {error && (
               <p className="text-[13px] text-destructive" role="alert">
