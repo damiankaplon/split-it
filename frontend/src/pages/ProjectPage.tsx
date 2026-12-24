@@ -1,7 +1,17 @@
 import {TagBadge} from '@/components/TagBadge'
 import {type ReactNode, useEffect, useState} from 'react'
 import {hashKey, keepPreviousData, skipToken, useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query'
-import {AlertCircle, ArrowLeft, ChevronDown, ChevronUp, Pencil, Plus, Search, SlidersHorizontal} from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Pencil,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react'
 import {useTranslation} from 'react-i18next'
 import {Link, useParams, useSearchParams} from 'react-router'
 import {ApiError} from '@/api/client'
@@ -19,6 +29,7 @@ import {
 import {type Currency, listMembers, listProjects, type Project, type ProjectMember} from '@/api/projects'
 import {DateRangeFilter} from '@/components/DateRangeFilter'
 import {DebtsPanel} from '@/components/DebtsPanel'
+import {DeleteProjectExpenseDialog} from '@/components/DeleteProjectExpenseDialog'
 import {MembersSection} from '@/components/MembersSection'
 import {SettlingHistorySection} from '@/components/SettlingHistorySection'
 import {ExpenseDialog} from '@/components/ExpenseDialog'
@@ -233,6 +244,7 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
   const memberNames = new Map(members.map((m) => [m.memberId, m.name]))
   const memberName = (userId: string) => memberNames.get(userId) ?? t('project.formerMember')
   const isOwner = project.ownerId === currentUserId
+  const canDelete = (expense: Expense) => isOwner || expense.createdBy === currentUserId
   const sharesOf = (expense: Expense): MemberShare[] => {
     const amountsByUser = new Map(expense.shares.map((share) => [share.userId, share.amount]))
     const currentMembers = members.map((m) => ({
@@ -463,22 +475,40 @@ function ProjectExpenses({project, members, currentUserId, tags}: ProjectExpense
                       locale={i18n.language}
                       shares={sharesOf(expense)}
                       action={
-                        <ExpenseDialog
-                          projectId={project.id}
-                          currency={project.currency}
-                          tags={tags}
-                          expense={expense}
-                          trigger={
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              className="rounded-lg text-muted-foreground"
-                              aria-label={t('expenseDialog.edit', {title: expense.title})}
-                            >
-                              <Pencil />
-                            </Button>
-                          }
-                        />
+                        <>
+                          <ExpenseDialog
+                            projectId={project.id}
+                            currency={project.currency}
+                            tags={tags}
+                            expense={expense}
+                            trigger={
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                className="rounded-lg text-muted-foreground"
+                                aria-label={t('expenseDialog.edit', {title: expense.title})}
+                              >
+                                <Pencil />
+                              </Button>
+                            }
+                          />
+                          {canDelete(expense) && (
+                            <DeleteProjectExpenseDialog
+                              projectId={project.id}
+                              expense={expense}
+                              trigger={
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  className="rounded-lg text-muted-foreground hover:text-destructive"
+                                  aria-label={t('projectDeleteDialog.trigger', {title: expense.title})}
+                                >
+                                  <Trash2 />
+                                </Button>
+                              }
+                            />
+                          )}
+                        </>
                       }
                     />
                   )}
@@ -582,7 +612,7 @@ function ExpenseRow({
             </span>
           )}
         </button>
-        {/* Edit shows on hover and focus, and always on touch screens. It cannot share the chevron's grid cell, since
+        {/* Edit and delete show on hover and focus, and always on touch screens. It cannot share the chevron's grid cell, since
             a button cannot sit inside the row's toggle button; size-6 matches the title line's leading-6, so both
             centre on it */}
         {action && (

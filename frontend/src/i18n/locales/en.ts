@@ -166,6 +166,16 @@ const en: Translations = {
     addError: "Couldn't add the expense. Please try again.",
     editError: "Couldn't save the changes. Please try again.",
   },
+  projectDeleteDialog: {
+    trigger: 'Delete expense {{title}}',
+    title: 'Delete expense?',
+    description: '"{{title}}" will be permanently deleted for everyone in the project. This cannot be undone.',
+    debtWarning:
+      "It also reduces what the project has already settled: whoever paid it may now owe the others back what they've paid for it.",
+    cancel: 'Cancel',
+    confirm: 'Delete',
+    error: "Couldn't delete the expense. Please try again.",
+  },
   debts: {
     title: 'Settle up',
     loading: 'Loading balances…',
