@@ -20,15 +20,11 @@ import {
 } from '@/lib/aiImport'
 import {currencyOf, formatAmount, toMinorUnits} from '@/lib/money'
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select'
+import type {Tag} from '@/api/expenses'
 import type {TagSuggester} from '@/lib/tagSuggestion'
 
 const DEFAULT_PERSONAL_CURRENCY = 'PLN'
 const MAX_SUGGESTED_TITLES = 100
-
-interface Tag {
-  name: string
-  color: string | null
-}
 
 const toDraft = (
   recognized: RecognizedExpense,
@@ -291,7 +287,7 @@ function DraftRow({
         <DraftExpenseDialog
           draft={draft}
           currencies={currencies}
-          tags={tags.map(({name}) => name)}
+          tags={tags}
           tagSuggester={tagSuggester}
           onSaved={onChange}
           trigger={

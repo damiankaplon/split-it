@@ -20,6 +20,7 @@ import {DeletePersonalExpenseDialog} from '@/components/DeletePersonalExpenseDia
 import {InfiniteScrollTrigger} from '@/components/InfiniteScrollTrigger'
 import {MonthGroupedList} from '@/components/MonthGroupedList'
 import {PersonalExpenseDialog} from '@/components/PersonalExpenseDialog'
+import {TagFilter} from '@/components/TagFilter'
 import {TagExpensesList} from '@/components/TagExpensesList'
 import {TagTotalsCharts} from '@/components/TagTotalsChart'
 import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert'
@@ -193,21 +194,7 @@ export function PersonalExpensesPage() {
             </div>
             {filtersOpen && (
               <>
-                {tags.length > 0 && (
-                  <select
-                    aria-label={t('project.filterByTag')}
-                    className="h-11 max-w-sm rounded-lg border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm"
-                    value={tag ?? ''}
-                    onChange={(e) => setTag(e.target.value === '' ? null : e.target.value)}
-                  >
-                    <option value="">{t('project.allTags')}</option>
-                    {tags.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                {tags.length > 0 && <TagFilter tags={tags} value={tag} onChange={setTag} />}
                 <DateRangeFilter value={dates} onChange={setDates} />
               </>
             )}

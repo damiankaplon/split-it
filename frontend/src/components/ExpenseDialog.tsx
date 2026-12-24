@@ -2,7 +2,7 @@ import {type FormEvent, type ReactNode, useState} from 'react'
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
-import {createExpense, type Expense, type ExpenseRequest, updateExpense} from '@/api/expenses'
+import {createExpense, type Expense, type ExpenseRequest, type Tag, updateExpense} from '@/api/expenses'
 import {invalidateProjectExpenses} from '@/api/invalidate'
 import type {Currency} from '@/api/projects'
 import {Button} from '@/components/ui/button'
@@ -27,7 +27,7 @@ interface ExpenseDialogProps {
   projectId: string
   currency: Currency
   /** Existing project tags, offered as suggestions; any new name creates a tag. */
-  tags: string[]
+  tags: Tag[]
   /** The expense to edit; without it the dialog creates a new one. */
   expense?: Expense
   /** Element that opens the dialog. */
@@ -152,7 +152,7 @@ export function ExpenseDialog({projectId, currency, tags, expense, trigger}: Exp
                 autoComplete="off"
               />
               <datalist id="expense-tag-options">
-                {tags.map((name) => (
+                {tags.map(({name}) => (
                   <option key={name} value={name} />
                 ))}
               </datalist>

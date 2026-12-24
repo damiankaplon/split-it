@@ -1,6 +1,7 @@
 import {type FormEvent, type ReactNode, useState} from 'react'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
+import type {Tag} from '@/api/expenses'
 import {CurrencySelect} from '@/components/CurrencySelect'
 import {Button} from '@/components/ui/button'
 import {
@@ -22,7 +23,7 @@ import {cn} from '@/lib/utils'
 interface DraftExpenseDialogProps {
   draft: DraftExpense
   currencies: string[]
-  tags: string[]
+  tags: Tag[]
   tagSuggester: TagSuggester
   trigger: ReactNode
   onSaved: (draft: DraftExpense) => void
@@ -158,7 +159,7 @@ export function DraftExpenseDialog({draft, currencies, tags, tagSuggester, trigg
                 autoComplete="off"
               />
               <datalist id="draft-tag-options">
-                {tags.map((name) => (
+                {tags.map(({name}) => (
                   <option key={name} value={name} />
                 ))}
               </datalist>

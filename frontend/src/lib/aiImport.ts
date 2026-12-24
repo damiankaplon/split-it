@@ -1,6 +1,6 @@
 import type {Currency, Project} from '@/api/projects'
 import type {RecognizedExpense} from '@/api/recognition'
-import type {SuggestedTag} from '@/api/expenses'
+import type {Tag} from '@/api/expenses'
 
 export type RecognizedFile =
   | {name: string; status: 'recognized'; expenses: RecognizedExpense[]}
@@ -37,7 +37,7 @@ export interface DraftExpense {
   recognizedCurrency: Currency
   dateTimeLocal: string
   typedTag: string | null
-  suggestedTag: SuggestedTag | null
+  suggestedTag: Tag | null
   destination: Destination
 }
 

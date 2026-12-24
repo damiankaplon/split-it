@@ -1,5 +1,5 @@
 import {apiFetch} from './client'
-import type {TagSuggestion, TagTotal} from './expenses'
+import type {Tag, TagSuggestion, TagTotal} from './expenses'
 import type {Currency} from './projects'
 import {dayRangeParams} from '@/lib/instants'
 
@@ -95,7 +95,7 @@ export const mergePersonalTags = (from: string, to: string) =>
   apiFetch<void>('/personal/tags/merge', {method: 'POST', body: JSON.stringify({from, to})})
 
 /** Tags the user has already used on personal expenses, sorted by name. */
-export const listPersonalTags = () => apiFetch<string[]>('/personal/tags')
+export const listPersonalTags = () => apiFetch<Tag[]>('/personal/tags')
 
 /**
  * Money the user received. `date` is an exact instant (ISO, UTC); a delimiting income starts a new savings

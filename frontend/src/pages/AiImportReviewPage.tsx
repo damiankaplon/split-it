@@ -51,7 +51,9 @@ function AiImportReview({files, originPath}: {files: RecognizedFile[]; originPat
     : []
   const tagLists = useQueries({queries: destinations.map(destinationTagsQuery)})
   // A destination whose tags failed to load just offers none
-  const tagNames = new Map(destinations.map((destination, i) => [destinationKey(destination), tagLists[i].data ?? []]))
+  const destinationTags = new Map(
+    destinations.map((destination, i) => [destinationKey(destination), tagLists[i].data ?? []]),
+  )
 
   const backLabel = t('aiImport.back')
 
@@ -102,7 +104,7 @@ function AiImportReview({files, originPath}: {files: RecognizedFile[]; originPat
         destinations={destinations}
         defaultDestination={defaultDestination}
         files={files}
-        tags={(destination) => (tagNames.get(destinationKey(destination)) ?? []).map((name) => ({name, color: null}))}
+        tags={(destination) => destinationTags.get(destinationKey(destination)) ?? []}
         tagSuggesterOf={destinationTagSuggester}
         onConfirm={addExpense}
         onDone={() => void navigate(originPath)}

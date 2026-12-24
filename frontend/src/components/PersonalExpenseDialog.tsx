@@ -2,6 +2,7 @@ import {type FormEvent, type ReactNode, useState} from 'react'
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {NumericFormat} from 'react-number-format'
 import {useTranslation} from 'react-i18next'
+import type {Tag} from '@/api/expenses'
 import {invalidatePersonalExpenses} from '@/api/invalidate'
 import {
   createPersonalExpense,
@@ -32,7 +33,7 @@ interface PersonalExpenseDialogProps {
   /** Currency preselected for a new expense. */
   defaultCurrency: string
   /** The user's existing tags, offered as suggestions; any new name creates a tag. */
-  tags: string[]
+  tags: Tag[]
   /** The expense to edit; without it the dialog creates a new one. */
   expense?: PersonalExpense
   /** Element that opens the dialog. */
@@ -194,7 +195,7 @@ export function PersonalExpenseDialog({
                 autoComplete="off"
               />
               <datalist id="personal-expense-tag-options">
-                {tags.map((name) => (
+                {tags.map(({name}) => (
                   <option key={name} value={name} />
                 ))}
               </datalist>

@@ -11,6 +11,7 @@ import pl.damiankaplon.splitit.PLN
 import pl.damiankaplon.splitit.RollbackIntegrationTest
 import pl.damiankaplon.splitit.jsonBody
 import pl.damiankaplon.splitit.kernel.ExpenseData
+import pl.damiankaplon.splitit.kernel.Tag
 import pl.damiankaplon.splitit.kernel.UserId
 import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.CurrencyResponse
 import pl.damiankaplon.splitit.personal.internal.PersonalExpenseController.MergeTagsRequest
@@ -50,7 +51,8 @@ class PersonalExpenseEndpointsIntegrationTest
             mockMvc
                 .get("/personal/tags") { with(asUser(userId)) }
                 .andExpect { status { isOk() } }
-                .strictResponseBody<List<String>>()
+                .strictResponseBody<List<Tag>>()
+                .map { it.name }
 
         private fun titles(
             userId: String,

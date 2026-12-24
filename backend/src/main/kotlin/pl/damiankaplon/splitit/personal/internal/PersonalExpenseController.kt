@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import pl.damiankaplon.splitit.kernel.ExpenseData
 import pl.damiankaplon.splitit.kernel.IsoCurrency
+import pl.damiankaplon.splitit.kernel.Tag
 import pl.damiankaplon.splitit.kernel.TagColors
 import pl.damiankaplon.splitit.kernel.UserId
 import pl.damiankaplon.splitit.userIdOrThrow
@@ -278,11 +279,11 @@ class PersonalExpenseController(
     @Transactional(readOnly = true)
     fun listTags(
         @AuthenticationPrincipal jwt: Jwt,
-    ): List<String> =
+    ): List<Tag> =
         tags
             .findByIdOwnerIdOrderByIdNameAsc(jwt.userIdOrThrow())
-            .map(PersonalExpenseTag::name)
-            .sortedWith(String.CASE_INSENSITIVE_ORDER)
+            .map { Tag(it.name, it.color) }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, Tag::name))
 
     data class TagSuggestionsRequest(
         @field:Size(max = MAX_SUGGESTED_TITLES) val titles: List<String>,
