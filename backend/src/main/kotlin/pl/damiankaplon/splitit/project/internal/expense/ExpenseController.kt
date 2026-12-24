@@ -247,8 +247,8 @@ class ExpenseController(
         @PathVariable expenseId: UUID,
         @AuthenticationPrincipal jwt: Jwt,
     ) {
-        requireMember(projectId, jwt)
-        expenseService.delete(projectId, expenseId)
+        val userId = requireMember(projectId, jwt)
+        expenseService.delete(projectId, expenseId, userId)
     }
 
     /** Tags already used in the project, for the tag drop-down. */

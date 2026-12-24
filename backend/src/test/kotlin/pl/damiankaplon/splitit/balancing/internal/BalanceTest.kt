@@ -135,6 +135,132 @@ class BalanceTest {
         assertThat(balance.settlements()).isEmpty()
     }
 
+    private fun Balance.settleUp() = apply { settlements().forEach(::record) }
+
+    @Test
+    fun `deleting an expense of a settled project makes the payer give back what the others paid them`() {
+        val dinner = expense(alice, alice to 30_00, bob to 30_00, carol to 30_00)
+        val balance = balance().withExpenses(dinner).settleUp()
+        assertThat(balance.settlements()).isEmpty()
+
+        balance.remove(dinner)
+
+        assertThat(balance.amounts()).containsEntry(alice, -60_00L).containsEntry(bob, 30_00L).containsEntry(carol, 30_00L)
+        assertThat(balance.settlements()).containsExactly(Transfer(alice, bob, 30_00), Transfer(alice, carol, 30_00))
+    }
+
+    @Test
+    fun `the one who owes after a deletion is the payer, whoever deleted the expense`() {
+        val dinner = expense(alice, alice to 30_00, bob to 30_00, carol to 30_00)
+        val balance = balance().withExpenses(dinner).settleUp()
+
+        balance.remove(dinner)
+
+        assertThat(balance.of(bob)).isPositive()
+        assertThat(balance.of(carol)).isPositive()
+        assertThat(balance.of(alice)).isNegative()
+    }
+
+    @Test
+    fun `deleting an expense that was only partly settled refunds only what was paid`() {
+        val dinner = expense(alice, alice to 30_00, bob to 30_00, carol to 30_00)
+        val balance = balance().withExpenses(dinner)
+        balance.record(Transfer(bob, alice, 10_00))
+
+        balance.remove(dinner)
+
+        assertThat(balance.amounts()).containsEntry(alice, -10_00L).containsEntry(bob, 10_00L).containsEntry(carol, 0L)
+        assertThat(balance.settlements()).containsExactly(Transfer(alice, bob, 10_00))
+    }
+
+    @Test
+    fun `deleting an expense that someone overpaid flips the debt to them`() {
+        val dinner = expense(alice, bob to 30_00)
+        val balance = balance().withExpenses(dinner)
+        balance.record(Transfer(bob, alice, 50_00))
+        assertThat(balance.settlements()).containsExactly(Transfer(alice, bob, 20_00))
+
+        balance.remove(dinner)
+
+        assertThat(balance.settlements()).containsExactly(Transfer(alice, bob, 50_00))
+    }
+
+    @Test
+    fun `deleting an expense the payer made on someone else's behalf makes them give back all of it`() {
+        val gift = expense(alice, bob to 40_00)
+        val balance = balance().withExpenses(gift).settleUp()
+
+        balance.remove(gift)
+
+        assertThat(balance.settlements()).containsExactly(Transfer(alice, bob, 40_00))
+    }
+
+    @Test
+    fun `deleting an expense of a settled project leaves the later expenses as they were`() {
+        val old = expense(alice, alice to 30_00, bob to 30_00, carol to 30_00)
+        val later = expense(bob, alice to 10_00, bob to 10_00, carol to 10_00)
+        val balance = balance().withExpenses(old).settleUp()
+        balance.add(later)
+
+        balance.remove(old)
+
+        assertThat(balance.amounts()).containsEntry(alice, -70_00L).containsEntry(bob, 50_00L).containsEntry(carol, 20_00L)
+    }
+
+    @Test
+    fun `a debt that a deletion creates adds to what the payer already owed the same member`() {
+        val old = expense(alice, bob to 30_00)
+        val later = expense(bob, alice to 30_00)
+        val balance = balance().withExpenses(old).settleUp()
+        balance.add(later)
+        assertThat(balance.settlements()).containsExactly(Transfer(alice, bob, 30_00))
+
+        balance.remove(old)
+
+        assertThat(balance.settlements()).containsExactly(Transfer(alice, bob, 60_00))
+    }
+
+    @Test
+    fun `a debt that a deletion creates cancels what the same member owed the payer`() {
+        val old = expense(alice, bob to 30_00)
+        val later = expense(alice, bob to 30_00)
+        val balance = balance().withExpenses(old).settleUp()
+        balance.add(later)
+        assertThat(balance.settlements()).containsExactly(Transfer(bob, alice, 30_00))
+
+        balance.remove(old)
+
+        assertThat(balance.settlements()).isEmpty()
+    }
+
+    @Test
+    fun `deleting every expense of a settled project leaves it owing the payers back, which settling clears`() {
+        val first = expense(alice, alice to 30_00, bob to 30_00, carol to 30_00)
+        val second = expense(bob, alice to 10_00, bob to 10_00, carol to 10_00)
+        val balance = balance().withExpenses(first, second).settleUp()
+
+        balance.remove(first)
+        balance.remove(second)
+
+        assertThat(balance.settlements()).isNotEmpty()
+        assertThat(balance.amounts().values.sum()).isZero()
+        balance.settleUp()
+        assertThat(balance.settlements()).isEmpty()
+        assertThat(balance.amounts().values).containsOnly(0L)
+    }
+
+    @Test
+    fun `adding back a deleted expense of a settled project restores the settled state`() {
+        val dinner = expense(alice, alice to 30_00, bob to 30_00, carol to 30_00)
+        val balance = balance().withExpenses(dinner).settleUp()
+
+        balance.remove(dinner)
+        balance.add(dinner)
+
+        assertThat(balance.amounts().values).containsOnly(0L)
+        assertThat(balance.settlements()).isEmpty()
+    }
+
     @Test
     fun `change to a different payer equals add of the new expense`() {
         assertChangeEqualsAddingNew(

@@ -1,13 +1,16 @@
 package pl.damiankaplon.splitit.project.expense
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.any
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.security.access.AccessDeniedException
 import pl.damiankaplon.splitit.PLN
 import pl.damiankaplon.splitit.kernel.ExpenseData
 import pl.damiankaplon.splitit.kernel.UserId
@@ -62,6 +65,7 @@ class ExpenseServiceTest {
     private fun existingExpense(
         amount: Int,
         vararg splits: Pair<UserId, Int>,
+        createdBy: UserId = alice,
     ): Expense {
         val expenseSplits =
             if (splits.isEmpty()) {
@@ -69,7 +73,7 @@ class ExpenseServiceTest {
             } else {
                 splits.mapTo(mutableSetOf()) { ExpenseSplit(it.first, it.second) }
             }
-        val expense = Expense(project.id, data(amount), null, alice.value, expenseSplits)
+        val expense = Expense(project.id, data(amount), null, createdBy.value, expenseSplits)
         `when`(expenses.findByIdAndProjectIdOrThrow(expense.id, project.id)).thenReturn(expense)
         return expense
     }
@@ -142,7 +146,7 @@ class ExpenseServiceTest {
     fun `a deletion is published with the splits it undoes`() {
         val expense = existingExpense(1000, alice to 400, bob to 600)
 
-        service.delete(project.id, expense.id)
+        service.delete(project.id, expense.id, deletedBy = alice)
 
         val event =
             ExpenseEvent.ExpenseDeleted(
@@ -153,5 +157,38 @@ class ExpenseServiceTest {
                 splits = listOf(Split(alice, 400), Split(bob, 600)),
             )
         assertPublished(event)
+    }
+
+    @Test
+    fun `the creator of an expense deletes it`() {
+        project.add(ProjectMember(bob.value, "bob"))
+        val expense = existingExpense(1000, createdBy = bob)
+
+        service.delete(project.id, expense.id, deletedBy = bob)
+
+        verify(expenses).delete(expense)
+    }
+
+    @Test
+    fun `the project owner deletes an expense another member created`() {
+        project.add(ProjectMember(bob.value, "bob"))
+        val expense = existingExpense(1000, createdBy = bob)
+
+        service.delete(project.id, expense.id, deletedBy = alice)
+
+        verify(expenses).delete(expense)
+    }
+
+    @Test
+    fun `a member who neither created the expense nor owns the project cannot delete it`() {
+        project.add(ProjectMember(bob.value, "bob"))
+        project.add(ProjectMember(carol.value, "carol"))
+        val expense = existingExpense(1000, createdBy = bob)
+
+        assertThatThrownBy { service.delete(project.id, expense.id, deletedBy = carol) }
+            .isInstanceOf(AccessDeniedException::class.java)
+
+        verify(expenses, never()).delete(any(Expense::class.java))
+        verify(events, never()).publishEvent(any(Any::class.java))
     }
 }

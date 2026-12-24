@@ -66,6 +66,9 @@ export const createExpense = (projectId: string, expense: ExpenseRequest) =>
 export const updateExpense = (projectId: string, expenseId: string, expense: ExpenseRequest) =>
   apiFetch<Expense>(`/projects/${projectId}/expenses/${expenseId}`, {method: 'PUT', body: JSON.stringify(expense)})
 
+export const deleteExpense = (projectId: string, expenseId: string) =>
+  apiFetch<void>(`/projects/${projectId}/expenses/${expenseId}`, {method: 'DELETE'})
+
 /** Sum in minor units of the project's expenses matching the filters; paging is ignored. */
 export const getExpensesTotal = (projectId: string, query: Omit<ExpenseQuery, 'page' | 'size'> = {}) =>
   apiFetch<{total: number}>(`/projects/${projectId}/expenses/total?${toParams(query)}`).then((r) => r.total)

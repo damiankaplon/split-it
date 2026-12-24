@@ -164,6 +164,16 @@ const pl = {
     addError: 'Nie udało się dodać wydatku. Spróbuj ponownie.',
     editError: 'Nie udało się zapisać zmian. Spróbuj ponownie.',
   },
+  projectDeleteDialog: {
+    trigger: 'Usuń wydatek {{title}}',
+    title: 'Usunąć wydatek?',
+    description: 'Wydatek „{{title}}” zostanie trwale usunięty dla wszystkich w projekcie. Tego nie można cofnąć.',
+    debtWarning:
+      'Zmniejszy to też to, co projekt już rozliczył: osoba, która zapłaciła, może teraz być winna pozostałym zwrot tego, co zapłacili za ten wydatek.',
+    cancel: 'Anuluj',
+    confirm: 'Usuń',
+    error: 'Nie udało się usunąć wydatku. Spróbuj ponownie.',
+  },
   debts: {
     title: 'Rozliczenia',
     loading: 'Wczytywanie rozliczeń…',
