@@ -60,6 +60,7 @@ class ExpenseController(
         val tag: String?,
         val tagColor: String?,
         val createdBy: String,
+        val createdAt: Instant,
         val shares: List<Share>,
     ) {
         data class Share(
@@ -340,6 +341,7 @@ class ExpenseController(
         tagName,
         tagColor,
         createdBy,
+        createdAt,
         splits.map { ExpenseResponse.Share(it.userId.value, it.amount) },
     )
 

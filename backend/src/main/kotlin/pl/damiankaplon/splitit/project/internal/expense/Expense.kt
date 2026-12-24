@@ -13,6 +13,7 @@ import jakarta.persistence.Table
 import jakarta.persistence.Version
 import pl.damiankaplon.splitit.kernel.ExpenseData
 import pl.damiankaplon.splitit.kernel.UserId
+import java.time.Instant
 import java.util.UUID
 
 @Entity
@@ -24,6 +25,8 @@ class Expense(
     tag: ExpenseTag?,
     @Column(name = "created_by", nullable = false)
     val createdBy: String,
+    @Column(name = "created_at", nullable = false, updatable = false)
+    val createdAt: Instant,
     splits: Set<ExpenseSplit>,
 ) {
     @Embedded

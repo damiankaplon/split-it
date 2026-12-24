@@ -1,6 +1,7 @@
 package pl.damiankaplon.splitit.project.expense
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.delete
@@ -21,6 +22,7 @@ import pl.damiankaplon.splitit.project.internal.expense.TagTotal
 import pl.damiankaplon.splitit.rawJsonBody
 import pl.damiankaplon.splitit.strictResponseBody
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 class ExpenseEndpointsIntegrationTest
@@ -54,6 +56,24 @@ class ExpenseEndpointsIntegrationTest
             assertThat(read.amount).isEqualTo(12050)
             assertThat(read.tag).isEqualTo("Food")
             assertThat(read.createdBy).isEqualTo("alice-id")
+            assertThat(read.createdAt).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES))
+        }
+
+        @Test
+        fun `editing an expense keeps when it was added`() {
+            val project = projectWithMember("alice-id")
+            val expenseId = testData.createExpense(project, "alice-id")
+            val addedAt = expenses.findByIdAndProjectIdOrThrow(expenseId, project.id).createdAt
+
+            val updated =
+                mockMvc
+                    .put("/projects/${project.id}/expenses/$expenseId") {
+                        with(asUser("alice-id"))
+                        jsonBody(ExpenseRequest("Lunch", Instant.parse("2024-01-01T12:00:00Z"), 500))
+                    }.andExpect { status { isOk() } }
+                    .strictResponseBody<ExpenseResponse>()
+
+            assertThat(updated.createdAt).isEqualTo(addedAt)
         }
 
         @Test

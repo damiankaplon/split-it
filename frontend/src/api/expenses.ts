@@ -1,7 +1,7 @@
 import {dayRangeParams} from '@/lib/instants'
 import {apiFetch} from './client'
 
-/** `date` is an exact ISO instant (e.g. 2026-10-03T17:30:00Z); `amount` is in minor units (grosze). */
+/** `date` and `createdAt` are exact ISO instants (e.g. 2026-10-03T17:30:00Z); `amount` is in minor units (grosze). */
 export interface Expense {
   id: string
   projectId: string
@@ -11,6 +11,7 @@ export interface Expense {
   tag: string | null
   tagColor: string | null
   createdBy: string
+  createdAt: string
   shares: ExpenseShare[]
 }
 

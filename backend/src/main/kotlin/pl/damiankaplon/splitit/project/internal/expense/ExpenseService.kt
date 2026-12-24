@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import pl.damiankaplon.splitit.kernel.ExpenseData
 import pl.damiankaplon.splitit.kernel.Tag
+import pl.damiankaplon.splitit.kernel.Time
 import pl.damiankaplon.splitit.kernel.UserId
 import pl.damiankaplon.splitit.project.ExpenseEvent
 import pl.damiankaplon.splitit.project.internal.Project
@@ -30,6 +31,7 @@ class ExpenseService(
     private val tags: ExpenseTagRepository,
     private val projects: ProjectRepository,
     private val events: ApplicationEventPublisher,
+    private val time: Time,
 ) {
     data class ExpenseDetails(
         val title: String,
@@ -52,6 +54,7 @@ class ExpenseService(
                 data = data,
                 tag = tag,
                 createdBy = payer.value,
+                createdAt = time.now(),
                 splits = project.split(data.amount),
             ).let(expenses::save)
 
