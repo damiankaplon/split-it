@@ -17,6 +17,7 @@ import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.Expens
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpenseResponse
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.ExpenseTotal
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseController.MergeTagsRequest
+import pl.damiankaplon.splitit.project.internal.expense.ExpenseOrder
 import pl.damiankaplon.splitit.project.internal.expense.ExpenseRepository
 import pl.damiankaplon.splitit.project.internal.expense.TagTotal
 import pl.damiankaplon.splitit.rawJsonBody
@@ -183,16 +184,49 @@ class ExpenseEndpointsIntegrationTest
             assertThat(seen.subList(1, 3).toSet()).isEqualTo(setOf("E1", "E2"))
         }
 
+        @Test
+        fun `expenses can be listed by when they were added, last added first`() {
+            val project = projectWithMember("alice-id")
+            testData.createExpense(project, "alice-id", "Added first", "2026-10-02T10:00:00Z")
+            testData.createExpense(project, "alice-id", "Added later, but backdated", "2024-10-01T10:00:00Z")
+
+            fun titles(sort: ExpenseOrder) =
+                mockMvc
+                    .get("/projects/${project.id}/expenses") {
+                        with(asUser("alice-id"))
+                        param("sort", sort.name)
+                    }.andExpect { status { isOk() } }
+                    .strictResponseBody<ExpensePage>()
+                    .items
+                    .map { it.title }
+
+            assertThat(titles(ExpenseOrder.CREATED_AT)).containsExactly("Added later, but backdated", "Added first")
+            assertThat(titles(ExpenseOrder.DATE)).containsExactly("Added first", "Added later, but backdated")
+        }
+
+        @Test
+        fun `an unknown sort is rejected`() {
+            val project = projectWithMember("alice-id")
+
+            mockMvc
+                .get("/projects/${project.id}/expenses") {
+                    with(asUser("alice-id"))
+                    param("sort", "AMOUNT")
+                }.andExpect { status { isBadRequest() } }
+        }
+
         private fun locatedPage(
             projectId: UUID,
             expenseId: UUID,
             size: Int,
+            sort: ExpenseOrder,
         ): Int =
             mockMvc
                 .get("/projects/$projectId/expenses/page") {
                     with(asUser("alice-id"))
                     param("expenseId", "$expenseId")
                     param("size", "$size")
+                    param("sort", sort.name)
                 }.andExpect { status { isOk() } }
                 .strictResponseBody<ExpensePagePosition>()
                 .page
@@ -201,12 +235,14 @@ class ExpenseEndpointsIntegrationTest
             projectId: UUID,
             page: Int,
             size: Int,
+            sort: ExpenseOrder,
         ): List<UUID> =
             mockMvc
                 .get("/projects/$projectId/expenses") {
                     with(asUser("alice-id"))
                     param("page", "$page")
                     param("size", "$size")
+                    param("sort", sort.name)
                 }.andExpect { status { isOk() } }
                 .strictResponseBody<ExpensePage>()
                 .items
@@ -222,9 +258,11 @@ class ExpenseEndpointsIntegrationTest
                     testData.createExpense(project, "alice-id", "E$i", "2026-10-0${1 + i / 3}T10:00:00Z", 1)
                 }
 
-            ids.forEach { id ->
-                val page = locatedPage(project.id, id, size)
-                assertThat(listedIds(project.id, page, size)).describedAs("located page $page").contains(id)
+            ExpenseOrder.entries.forEach { sort ->
+                ids.forEach { id ->
+                    val page = locatedPage(project.id, id, size, sort)
+                    assertThat(listedIds(project.id, page, size, sort)).describedAs("$sort page $page").contains(id)
+                }
             }
         }
 

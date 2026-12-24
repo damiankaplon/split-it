@@ -8,6 +8,11 @@ import pl.damiankaplon.splitit.kernel.ExpenseData
 import java.time.Instant
 import java.util.UUID
 
+enum class ExpenseOrder {
+    DATE,
+    CREATED_AT,
+}
+
 object ExpenseSpecifications {
     fun inProject(projectId: UUID) =
         Specification<Expense> { root, _, cb ->
@@ -53,18 +58,31 @@ object ExpenseSpecifications {
             cb.lessThanOrEqualTo(root.data().get(ExpenseData::date.name), to)
         }
 
-    val NEWEST_FIRST: Sort = Sort.by(Sort.Order.desc("data.date"), Sort.Order.desc("id"))
+    fun newestFirst(order: ExpenseOrder): Sort {
+        val time =
+            when (order) {
+                ExpenseOrder.DATE -> "data.date"
+                ExpenseOrder.CREATED_AT -> Expense::createdAt.name
+            }
+        return Sort.by(Sort.Order.desc(time), Sort.Order.desc("id"))
+    }
 
-    /** Expenses that come before [expense] when listed in [NEWEST_FIRST] order. */
-    fun listedBefore(expense: Expense) =
-        Specification { root, _, cb ->
-            val date = root.data().get(ExpenseData::date.name)
-            val id = root.get(Expense::id.name)
-            cb.or(
-                cb.greaterThan(date, expense.data.date),
-                cb.and(cb.equal(date, expense.data.date), cb.greaterThan(id, expense.id)),
-            )
-        }
+    /** Expenses that come before [expense] when listed [newestFirst] in the same [order]. */
+    fun listedBefore(
+        expense: Expense,
+        order: ExpenseOrder,
+    ) = Specification { root, _, cb ->
+        val (time, expenseTime) =
+            when (order) {
+                ExpenseOrder.DATE -> root.data().get<Instant>(ExpenseData::date.name) to expense.data.date
+                ExpenseOrder.CREATED_AT -> root.get<Instant>(Expense::createdAt.name) to expense.createdAt
+            }
+        val id = root.get<UUID>(Expense::id.name)
+        cb.or(
+            cb.greaterThan(time, expenseTime),
+            cb.and(cb.equal(time, expenseTime), cb.greaterThan(id, expense.id)),
+        )
+    }
 
     private fun Root<Expense>.data(): Path<ExpenseData> = get(Expense::data.name)
 }
