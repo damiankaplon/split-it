@@ -21,9 +21,9 @@ export function ExpenseSortMenu({value, onChange}: {value: ExpenseSort; onChange
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="rounded-lg text-muted-foreground">
+          <ChevronDown />
           <span className="sr-only">{t('project.sort')}: </span>
           {t(SORT_LABELS[value])}
-          <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
