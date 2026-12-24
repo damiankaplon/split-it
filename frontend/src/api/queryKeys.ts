@@ -1,3 +1,4 @@
+import type {ExpenseSort} from '@/api/expenses'
 import type {DateRange} from '@/lib/dateRange'
 
 /** What the project feed is filtered by; part of query keys, so it stays plain serialisable data. */
@@ -25,11 +26,12 @@ export const queryKeys = {
     members: (projectId: string) => [...project(projectId), 'members'] as const,
     memberTotals: (projectId: string) => [...project(projectId), 'memberTotals'] as const,
     tags: (projectId: string) => [...project(projectId), 'tags'] as const,
-    expenses: (projectId: string, filters: ExpenseFilters, startPage: number | null) =>
-      [...project(projectId), 'expenses', filters, startPage] as const,
+    expenses: (projectId: string, filters: ExpenseFilters, sort: ExpenseSort, startPage: number | null) =>
+      [...project(projectId), 'expenses', filters, sort, startPage] as const,
     expensesTotal: (projectId: string, filters: ExpenseFilters) =>
       [...project(projectId), 'expensesTotal', filters] as const,
-    locate: (projectId: string, expenseId: string | null) => [...project(projectId), 'locate', expenseId] as const,
+    locate: (projectId: string, expenseId: string | null, sort: ExpenseSort) =>
+      [...project(projectId), 'locate', expenseId, sort] as const,
     pendingSettlements: (projectId: string) => [...project(projectId), 'pendingSettlements'] as const,
     settlingHistory: (projectId: string) => [...project(projectId), 'settlingHistory'] as const,
     tagTotals: (projectId: string) => [...project(projectId), 'tagTotals'] as const,

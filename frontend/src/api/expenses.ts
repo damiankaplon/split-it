@@ -36,7 +36,10 @@ export interface ExpensePage {
   hasNext: boolean
 }
 
+export type ExpenseSort = 'CREATED_AT' | 'DATE'
+
 export interface ExpenseQuery {
+  sort?: ExpenseSort
   page?: number
   size?: number
   tag?: string
@@ -71,7 +74,7 @@ export const deleteExpense = (projectId: string, expenseId: string) =>
   apiFetch<void>(`/projects/${projectId}/expenses/${expenseId}`, {method: 'DELETE'})
 
 /** Sum in minor units of the project's expenses matching the filters; paging is ignored. */
-export const getExpensesTotal = (projectId: string, query: Omit<ExpenseQuery, 'page' | 'size'> = {}) =>
+export const getExpensesTotal = (projectId: string, query: Omit<ExpenseQuery, 'page' | 'size' | 'sort'> = {}) =>
   apiFetch<{total: number}>(`/projects/${projectId}/expenses/total?${toParams(query)}`).then((r) => r.total)
 
 /** Sum of a tag's expenses in minor units; a null tag stands for the untagged ones. */
@@ -105,6 +108,8 @@ export interface TagSuggestion {
 export const suggestTags = (projectId: string, titles: string[]) =>
   apiFetch<TagSuggestion[]>(`/projects/${projectId}/tags/suggestions`, {method: 'POST', body: JSON.stringify({titles})})
 
-/** The page of the project's unfiltered, newest-first list that holds the expense, for the given page size. */
-export const locateExpensePage = (projectId: string, expenseId: string, size: number) =>
-  apiFetch<{page: number}>(`/projects/${projectId}/expenses/page?${toParams({expenseId, size})}`).then((r) => r.page)
+/** The page of the project's unfiltered list that holds the expense, for the given page size and sort. */
+export const locateExpensePage = (projectId: string, expenseId: string, size: number, sort: ExpenseSort) =>
+  apiFetch<{page: number}>(`/projects/${projectId}/expenses/page?${toParams({expenseId, size, sort})}`).then(
+    (r) => r.page,
+  )

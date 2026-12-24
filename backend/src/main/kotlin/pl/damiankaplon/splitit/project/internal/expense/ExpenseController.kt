@@ -96,7 +96,7 @@ class ExpenseController(
         @PathVariable projectId: UUID,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "$DEFAULT_PAGE_SIZE") size: Int,
-        @RequestParam(defaultValue = "DATE") sort: ExpenseOrder,
+        @RequestParam(defaultValue = "CREATED_AT") sort: ExpenseOrder,
         @RequestParam(required = false) tag: String?,
         @RequestParam(required = false) title: String?,
         @RequestParam(required = false) createdBy: String?,
@@ -135,7 +135,7 @@ class ExpenseController(
         @PathVariable projectId: UUID,
         @RequestParam expenseId: UUID,
         @RequestParam(defaultValue = "$DEFAULT_PAGE_SIZE") size: Int,
-        @RequestParam(defaultValue = "DATE") sort: ExpenseOrder,
+        @RequestParam(defaultValue = "CREATED_AT") sort: ExpenseOrder,
         @AuthenticationPrincipal jwt: Jwt,
     ): ExpensePagePosition {
         requireMember(projectId, jwt)

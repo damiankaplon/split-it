@@ -170,6 +170,7 @@ class ExpenseEndpointsIntegrationTest
                                 with(asUser("alice-id"))
                                 param("page", "$page")
                                 param("size", "2")
+                                param("sort", ExpenseOrder.DATE.name)
                             }.andExpect { status { isOk() } }
                             .strictResponseBody<ExpensePage>()
                     assertThat(listed.page).isEqualTo(page)
@@ -190,16 +191,17 @@ class ExpenseEndpointsIntegrationTest
             testData.createExpense(project, "alice-id", "Added first", "2026-10-02T10:00:00Z")
             testData.createExpense(project, "alice-id", "Added later, but backdated", "2024-10-01T10:00:00Z")
 
-            fun titles(sort: ExpenseOrder) =
+            fun titles(sort: ExpenseOrder?) =
                 mockMvc
                     .get("/projects/${project.id}/expenses") {
                         with(asUser("alice-id"))
-                        param("sort", sort.name)
+                        sort?.let { param("sort", it.name) }
                     }.andExpect { status { isOk() } }
                     .strictResponseBody<ExpensePage>()
                     .items
                     .map { it.title }
 
+            assertThat(titles(null)).containsExactly("Added later, but backdated", "Added first")
             assertThat(titles(ExpenseOrder.CREATED_AT)).containsExactly("Added later, but backdated", "Added first")
             assertThat(titles(ExpenseOrder.DATE)).containsExactly("Added first", "Added later, but backdated")
         }
