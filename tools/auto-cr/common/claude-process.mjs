@@ -9,6 +9,7 @@ const CLAUDE_BIN = process.env.CLAUDE_BIN ?? 'claude';
 const MAX_BUDGET_USD_PER_RUN = '5';
 const RUN_TIMEOUT_MS = 90 * 60 * 1000;
 const LOGS_DIR = path.join(STATE_DIR, 'logs');
+const TOOLS_WITHOUT_ALLOW_RULES = ['PowerShell'];
 
 export async function runClaude({ cwd, logName, sessionArgs, instructionsFile, allowedTools, deniedTools = [], prompt }) {
   await mkdir(LOGS_DIR, { recursive: true });
@@ -26,7 +27,9 @@ export async function runClaude({ cwd, logName, sessionArgs, instructionsFile, a
       MAX_BUDGET_USD_PER_RUN,
       '--allowedTools',
       ...allowedTools,
-      ...(deniedTools.length > 0 ? ['--disallowedTools', ...deniedTools] : []),
+      '--disallowedTools',
+      ...TOOLS_WITHOUT_ALLOW_RULES,
+      ...deniedTools,
     ],
     { cwd, env: withJava(REPO_ROOT, process.env), stdio: ['pipe', 'pipe', 'pipe'], timeout: RUN_TIMEOUT_MS },
   );

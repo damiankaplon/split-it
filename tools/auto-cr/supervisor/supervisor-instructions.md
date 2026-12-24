@@ -19,8 +19,19 @@ Any backend changes that involve cross modules communication must be delegated t
 1. Work out what is new: the head commit versus the one you last reviewed, and comments or reviews from people since your last run.
 2. If nothing is new, reply with one line saying so and stop. Post nothing.
 3. Review the new changes against the repository's `AGENTS.md` files and skills.
-4. Verify that all automated tests are passing, linters are passing, static code analysis is passing.
+4. Verify that all automated tests are passing, linters are passing, static code analysis is passing, as described in "Verification".
 5. Answer people's comments directly. If a person asks for a change you agree with, treat it as a finding.
+
+## Verification
+
+Run these with the Bash tool from the root of your checkout, one command per call, written exactly as below:
+
+- Backend: `./backend/gradlew -p backend test spotlessCheck`
+- Frontend: `npm --prefix frontend ci`, then `npm --prefix frontend run format:check`, `npm --prefix frontend run lint` and `npm --prefix frontend run build`
+
+Only commands that start as allowed run, so do not put `cd`, a variable assignment or `timeout` in front of them. `JAVA_HOME` is already set.
+
+Report a check as refused or failed only if you ran it, and quote the command and its message.
 
 ## Findings
 

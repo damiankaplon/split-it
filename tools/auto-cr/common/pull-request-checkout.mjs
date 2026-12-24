@@ -45,5 +45,5 @@ export async function checkOutLatestHeadInWorktree(prNumber, worktreeName) {
 export async function removeWorktree(worktreeName) {
   const worktree = path.join(WORKTREES_DIR, worktreeName);
   if (!existsSync(worktree)) return;
-  await git(['worktree', 'remove', '--force', worktree]);
+  await git(['-c', 'core.longpaths=true', 'worktree', 'remove', '--force', worktree]);
 }
